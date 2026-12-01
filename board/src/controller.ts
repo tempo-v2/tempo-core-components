@@ -23,8 +23,24 @@ export class BoardController {
   private active = true;
   private autoShapes: BoardShape[] = [];
   private drawnShapes: BoardShape[] = [];
+  private readonly reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
 
-  attach(api: Api): void { this.api = api; }
+  attach(api: Api): void {
+    this.api = api;
+    this.reducedMotion?.addEventListener("change", this.updateAnimation);
+  }
+
+  private pieceAnimation(duration = 180): NonNullable<Config["animation"]> {
+    return { enabled: !this.reducedMotion?.matches, duration };
+  }
+
+  private updateAnimation = (): void => {
+    if (!this.api) return;
+    const animation = this.pieceAnimation(this.props?.animationDurationMs);
+    if (!animation.enabled) this.api.state.animation.current = undefined;
+    this.api.set({ animation });
+  };
+
 
   reportRejectedMove = (from: Square, to: Square): void => {
     const props = this.props;
@@ -86,6 +102,8 @@ export class BoardController {
     this.props = { ...next, destinations: copyDestinations(next.destinations),
       lastMove: next.lastMove ? [...next.lastMove] : undefined,
       shapes: copyShapes(next.shapes), drawnShapes: copyShapes(next.drawnShapes) };
+    if (previous && previous.animationDurationMs !== next.animationDurationMs)
+      this.updateAnimation();
     const config: Config = {};
     if (invalidated) {
       this.generation += 1;
@@ -149,10 +167,10 @@ export class BoardController {
     }
   }
 
-  initialConfiguration(coordinates: BoardProps["coordinates"]): Config {
+  initialConfiguration(coordinates: BoardProps["coordinates"], animationDurationMs?: number): Config {
     return { viewOnly: false, disableContextMenu: true, coordinates: true,
       coordinatesOnSquares: coordinates !== "edges", ranksPosition: coordinates === "edges" ? "left" : "right",
-      animation: { enabled: !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches, duration: 180 },
+      animation: this.pieceAnimation(animationDurationMs),
       premovable: { enabled: false }, predroppable: { enabled: false }, autoCastle: true,
       drawable: { brushes, visible: true, enabled: false },
       movable: { color: undefined }, draggable: { enabled: false }, selectable: { enabled: false },
@@ -197,6 +215,7 @@ export class BoardController {
   destroy(): void {
     if (!this.active) return;
     this.active = false;
+    this.reducedMotion?.removeEventListener("change", this.updateAnimation);
     this.generation += 1;
     if (this.api) {
       this.api.cancelMove();

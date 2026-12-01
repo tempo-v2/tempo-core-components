@@ -69,6 +69,8 @@ export interface BoardProps extends PositionIdentity {
   readonly shapes?: readonly BoardShape[];
   readonly drawnShapes?: readonly BoardShape[];
   readonly maxSize?: number;
+  /** Duration of piece movement in milliseconds. Defaults to 180 and respects reduced motion. */
+  readonly animationDurationMs?: number;
   /** Offer pointer resizing within the host width. The chosen size lives in this mount. */
   readonly resizeMode?: "drag";
   /** Called when a pointer goes down on the chess surface. */
