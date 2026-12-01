@@ -167,10 +167,13 @@ export class BoardController {
     }
   }
 
-  initialConfiguration(coordinates: BoardProps["coordinates"], animationDurationMs?: number): Config {
+  initialConfiguration(props: BoardProps): Config {
+    const edges = props.coordinates === "edges";
     return { viewOnly: false, disableContextMenu: true, coordinates: true,
-      coordinatesOnSquares: coordinates !== "edges", ranksPosition: coordinates === "edges" ? "left" : "right",
-      animation: this.pieceAnimation(animationDurationMs),
+      fen: props.fen, orientation: props.orientation, turnColor: props.turn, check: props.check,
+      lastMove: props.lastMove ? [...props.lastMove] : undefined,
+      coordinatesOnSquares: !edges, ranksPosition: edges ? "left" : "right",
+      animation: this.pieceAnimation(props.animationDurationMs),
       premovable: { enabled: false }, predroppable: { enabled: false }, autoCastle: true,
       drawable: { brushes, visible: true, enabled: false },
       movable: { color: undefined }, draggable: { enabled: false }, selectable: { enabled: false },
@@ -206,6 +209,10 @@ export class BoardController {
     }
   };
   clearInputBounds(): void { this.api?.state.dom.bounds.clear(); }
+  describeSquare(square: Square): string {
+    const piece = this.api?.state.pieces.get(square);
+    return piece ? `${square}, ${piece.color} ${piece.role}` : `${square}, empty`;
+  }
   selectSquare(square: Square | null): void {
     if (!this.canInteract() || !this.api) return;
     const state = this.api.state;

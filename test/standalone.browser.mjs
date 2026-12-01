@@ -116,7 +116,8 @@ export async function checkPackedConsumer(t) {
     file, readFileSync(join(publicDirectory, file)),
   ]));
   const server = createServer((request, response) => {
-    const file = request.url === "/" ? "index.html" : request.url.slice(1);
+    const pathname = new URL(request.url, "http://localhost").pathname;
+    const file = pathname === "/" ? "index.html" : pathname.slice(1);
     const bytes = files.get(file);
     if (!bytes) return response.writeHead(404).end();
     response.writeHead(200, { "content-type": contentTypes[extname(file)] ?? "application/octet-stream" });
@@ -273,6 +274,51 @@ export async function checkPackedConsumer(t) {
     { from: "e2", to: "e4", positionIdentity: "new-position", positionRevision: 1 },
     { from: "a7", to: "a8", positionIdentity: "promotion", positionRevision: 0 },
   ]);
+
+  const retained = await browser.newPage();
+  await retained.addInitScript(() => {
+    window.startupFrames = [];
+    const observe = () => {
+      const board = document.querySelector("cg-board");
+      if (board && window.startupFrames.length < 16) {
+        window.startupFrames.push({
+          pieces: board.querySelectorAll("piece").length,
+          animated: board.querySelectorAll("piece.anim").length,
+        });
+      }
+      requestAnimationFrame(observe);
+    };
+    requestAnimationFrame(observe);
+  });
+  await retained.goto(url + "?retained");
+  await retained.waitForFunction(() => (window.startupFrames?.length ?? 0) >= 8);
+  assert.ok((await retained.evaluate(() => window.startupFrames)).every(frame =>
+    frame.pieces === 3 && frame.animated === 0), "A retained board must start settled");
+
+  const retainedBoard = retained.getByRole("group", { name: "Practice board" });
+  await retained.keyboard.press("Tab");
+  assert.ok(await retainedBoard.evaluate(element => element === document.activeElement));
+  for (let i = 0; i < 7; i++) await retained.keyboard.press("ArrowRight");
+  for (let i = 0; i < 6; i++) await retained.keyboard.press("ArrowUp");
+  assert.equal(await retainedBoard.getByRole("status").textContent(), "a2, black pawn");
+  await retainedBoard.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await retained.keyboard.press("ArrowUp");
+  await retained.keyboard.press("Space");
+  assert.equal(await retained.locator("output").textContent(), "[]");
+  await retained.keyboard.press("ArrowDown");
+  await retained.keyboard.press("Enter");
+  await retained.keyboard.press("Escape");
+  await retained.keyboard.press("ArrowUp");
+  await retained.keyboard.press("Space");
+  assert.equal(await retained.locator("output").textContent(), "[]");
+  await retained.keyboard.press("ArrowDown");
+  await retained.keyboard.press("Enter");
+  await retained.keyboard.press("ArrowUp");
+  await retained.keyboard.press("Space");
+  await retained.waitForFunction(() => JSON.parse(document.querySelector("output").textContent).length === 1);
+  assert.deepEqual(JSON.parse(await retained.locator("output").textContent()),
+    [{ from: "a2", to: "a1", positionIdentity: "start", positionRevision: 0 }]);
+  await retained.close();
 
   const asset = page.getByRole("button", { name: "Info" }).locator("img");
   assert.ok(await asset.evaluate(image => image.complete && image.naturalWidth > 0));

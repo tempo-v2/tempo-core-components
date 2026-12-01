@@ -82,6 +82,8 @@ export interface BoardProps extends PositionIdentity {
   readonly tabIndex?: number;
   readonly className?: string;
   readonly style?: CSSProperties;
+  /** Enable arrow keys and square selection on this board. */
+  readonly keyboardMoves?: boolean;
   /** Application keyboard bindings stay with the caller. */
   readonly onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
   readonly onMove?: (event: MoveEvent) => void;
