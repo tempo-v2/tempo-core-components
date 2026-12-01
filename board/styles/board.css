@@ -3,6 +3,22 @@
 
 .tempo-board { width: 100%; min-width: 0; }
 .tempo-board:focus-visible { outline: 3px solid #5074b8; outline-offset: 4px; }
+.tempo-board-keyboard-square {
+  position: absolute;
+  z-index: 10;
+  width: 12.5%;
+  height: 12.5%;
+  box-shadow: inset 0 0 0 3px #1d3682, inset 0 0 0 5px white;
+  pointer-events: none;
+}
+.tempo-board-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .tempo-board-surface { position: relative; --tempo-light: #f0d9b5; --tempo-dark: #b58863; }
 .tempo-board-resize-handle {
   position: absolute;

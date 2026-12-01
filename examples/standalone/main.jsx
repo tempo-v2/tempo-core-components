@@ -16,16 +16,19 @@ import whiteKing from "@tempo-v2/core-components/assets/merida/wK.svg";
 
 const startingFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const promotionFen = "4k3/P7/8/8/8/8/8/4K3 w - - 0 1";
+const retainedBlackFen = "4k3/8/8/8/8/8/p7/4K3 b - - 0 1";
 const startDestinations = () => new Map([["e2", ["e4"]]]);
 
 function Demo() {
+  const retainedBlack = new URLSearchParams(location.search).has("retained");
   const board = React.useRef(null);
   const [open, setOpen] = React.useState(false);
   const [infoClicks, setInfoClicks] = React.useState(0);
-  const [fen, setFen] = React.useState(startingFen);
+  const [fen, setFen] = React.useState(retainedBlack ? retainedBlackFen : startingFen);
   const [identity, setIdentity] = React.useState("start");
   const [revision, setRevision] = React.useState(0);
-  const [destinations, setDestinations] = React.useState(startDestinations);
+  const [destinations, setDestinations] = React.useState(() =>
+    retainedBlack ? new Map([["a2", ["a1"]]]) : startDestinations());
   const [locked, setLocked] = React.useState(false);
   const [readOnly, setReadOnly] = React.useState(false);
   const [resizable, setResizable] = React.useState(true);
@@ -53,10 +56,11 @@ function Demo() {
           ref={board}
           ariaLabel="Practice board"
           fen={fen}
-          orientation="white"
-          turn="white"
+          orientation={retainedBlack ? "black" : "white"}
+          turn={retainedBlack ? "black" : "white"}
           check={false}
           mode="legal"
+          keyboardMoves
           positionIdentity={identity}
           positionRevision={revision}
           destinations={destinations}
