@@ -50,7 +50,7 @@ export const Board = forwardRef<BoardHandle, BoardProps>(function Board(props, r
   function moveWithKeyboard(event: KeyboardEvent<HTMLDivElement>) {
     props.onKeyDown?.(event);
     if (!keyboardEnabled || event.defaultPrevented || event.target !== event.currentTarget ||
-        event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const direction = Object.hasOwn(keyboardDirections, event.key) ? keyboardDirections[event.key] : undefined;
     const square = cursor?.square ?? firstSquare;
     if (direction) {

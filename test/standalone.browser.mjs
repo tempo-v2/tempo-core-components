@@ -301,6 +301,11 @@ export async function checkPackedConsumer(t) {
   for (let i = 0; i < 7; i++) await retained.keyboard.press("ArrowRight");
   for (let i = 0; i < 6; i++) await retained.keyboard.press("ArrowUp");
   assert.equal(await retainedBoard.getByRole("status").textContent(), "a2, black pawn");
+  await retainedBoard.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await retained.keyboard.press("ArrowUp");
+  await retained.keyboard.press("Space");
+  assert.equal(await retained.locator("output").textContent(), "[]");
+  await retained.keyboard.press("ArrowDown");
   await retained.keyboard.press("Enter");
   await retained.keyboard.press("Escape");
   await retained.keyboard.press("ArrowUp");
