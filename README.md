@@ -8,7 +8,7 @@ requires an accessible `label` and uses it as the default tooltip. Pass
 in the current view. The button displays the hint and exposes the binding
 through `aria-keyshortcuts`. The caller owns key handling.
 
-Mount one `Toast` for brief confirmations. Pass `notification={null}` when idle and a fresh `{ id, message }` for each confirmation. Keep `onDismiss` stable and clear the current notification only if its ID matches the callback. Use inline feedback for information the user may need after the toast disappears.
+Mount one `Toast` for brief confirmations. Pass `notification={null}` when idle and a fresh `{ id, message }` for each confirmation. The hold defaults to 4,000 ms. An optional `holdMs` sets the hold for that event. Keep `onDismiss` stable and clear the current notification only if its ID matches the callback. Use inline feedback for information the user may need after the toast disappears.
 
 Build with `npm install` then `npm run build`. The Board is extracted from Tempo `packages/board-ui` at `48769570a41011d5d01b47cf5e1c6e74c7aeec40`. Its GPL license, third-party notices and piece assets remain in `board/`; this package is GPL-3.0-or-later. It bundles Chessground, subject to those notices. Controls use the semantics of Tempo's BaseButton and presentation conventions from legacy main `366cc346976570cb7ab7de518957d2cd9eee46e1`.
 

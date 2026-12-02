@@ -7,6 +7,7 @@ const fadeMs = 200;
 // its text is repeated, and dismiss only the event whose timer finished.
 export function Toast({ notification, onDismiss }) {
   const id = notification?.id;
+  const holdMs = notification?.holdMs ?? visibleMs;
   const [fadingId, setFadingId] = useState(null);
 
   useEffect(() => {
@@ -19,12 +20,12 @@ export function Toast({ notification, onDismiss }) {
       }
       setFadingId(id);
       dismissal = setTimeout(() => onDismiss(id), fadeMs);
-    }, visibleMs);
+    }, holdMs);
     return () => {
       clearTimeout(hold);
       clearTimeout(dismissal);
     };
-  }, [id, onDismiss]);
+  }, [id, holdMs, onDismiss]);
 
   return React.createElement(
     "div",
