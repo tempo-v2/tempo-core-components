@@ -97,6 +97,9 @@ function Demo() {
         <Button onClick={() => setNotification({ id: ++notificationId.current, message: "Saved." })}>
           Show confirmation
         </Button>
+        <Button onClick={() => setNotification({ id: ++notificationId.current, message: "Opening complete.", holdMs: 5000 })}>
+          Show opening confirmation
+        </Button>
       </Surface>
       <Toast notification={notification} onDismiss={dismiss} />
       <Dialog open={open} title="Choose" onClose={() => setOpen(false)}>

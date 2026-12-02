@@ -378,6 +378,12 @@ export async function checkPackedConsumer(t) {
   await message.waitFor({ state: "detached" });
   assert.deepEqual(await page.evaluate(() => window.toastEvents.slice(-2).map(event => event.kind)),
     ["replace", "dismiss"]);
+  await button("Show opening confirmation").click();
+  await toast.getByText("Opening complete.", { exact: true }).waitFor({ state: "attached" });
+  await toast.getByText("Opening complete.", { exact: true }).waitFor({ state: "detached" });
+  const openingEvents = await page.evaluate(() => window.toastEvents.slice(-2));
+  assert.deepEqual(openingEvents.map(event => event.kind), ["replace", "dismiss"]);
+  assert.ok(openingEvents[1].time - openingEvents[0].time >= 4900);
   assert.deepEqual(pageErrors, []);
 
   const chromeHints = await browser.newPage();
