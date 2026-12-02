@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
@@ -93,6 +93,82 @@ async function checkButtonHints(page, url) {
   }));
 }
 
+async function checkMotionPreference(browser, url) {
+  for (const listener of ["modern", "legacy", "none", "absent"]) {
+    const page = await browser.newPage();
+    try {
+      const errors = [];
+      page.on("pageerror", error => errors.push(error.message));
+      await page.addInitScript(listener => {
+        if (listener === "absent") {
+          globalThis.matchMedia = undefined;
+          return;
+        }
+        const query = "(prefers-reduced-motion: reduce)";
+        const native = globalThis.matchMedia.bind(globalThis);
+        const subscriptions = new Map();
+        let reduce = true;
+        const calls = [];
+        const add = (name, callback) => {
+          calls.push(`add:${name}`);
+          subscriptions.set(name, callback);
+        };
+        const remove = (name, callback) => {
+          const matches = subscriptions.get(name) === callback;
+          calls.push(`remove:${name}:${matches}`);
+          if (matches) subscriptions.delete(name);
+        };
+        globalThis.matchMedia = value => value !== query ? native(value) : {
+          get matches() { return reduce; },
+          ...(listener === "modern" && {
+            addEventListener: (event, callback) => add(`modern:${event}`, callback),
+            removeEventListener: (event, callback) => remove(`modern:${event}`, callback),
+          }),
+          ...(listener !== "none" && {
+            addListener: callback => add("legacy", callback),
+            removeListener: callback => remove("legacy", callback),
+          }),
+        };
+        globalThis.motionPreference = {
+          calls,
+          set(matches) {
+            reduce = matches;
+            subscriptions.forEach(callback => callback({ matches }));
+          },
+        };
+      }, listener);
+      await page.goto(new URL("motion.html", url).href);
+      assert.deepEqual(errors, [], listener);
+      await page.locator("cg-board").waitFor({ state: "visible", timeout: 5000 });
+      const animates = moved => page.evaluate(async moved => {
+        globalThis.renderMotionBoard(moved);
+        for (let frame = 0; frame < 6; frame++) {
+          await new Promise(requestAnimationFrame);
+          if (document.querySelector("cg-board piece.anim")) return true;
+        }
+        return false;
+      }, moved);
+      assert.equal(await animates(true), listener === "absent", `${listener} initial preference`);
+      const subscription = { modern: "modern:change", legacy: "legacy" }[listener];
+      if (subscription) {
+        await page.evaluate(() => globalThis.motionPreference.set(false));
+        assert.equal(await animates(false), true, `${listener} enables animation`);
+        await page.evaluate(() => globalThis.motionPreference.set(true));
+        assert.equal(await animates(true), false, `${listener} disables animation`);
+      }
+      const calls = await page.evaluate(() => {
+        globalThis.unmountMotionBoard();
+        return globalThis.motionPreference?.calls ?? [];
+      });
+      assert.equal(await page.locator("cg-board").count(), 0, listener);
+      assert.deepEqual(calls, subscription ? [`add:${subscription}`, `remove:${subscription}:true`] : [], listener);
+      assert.deepEqual(errors, [], listener);
+    } finally {
+      await page.close();
+    }
+  }
+}
+
 export async function checkPackedConsumer(t) {
   const { chromium, devices, webkit } = await import(process.env.TEMPO_PLAYWRIGHT);
   const temporary = mkdtempSync(join(tmpdir(), "tempo-core-packed-"));
@@ -110,11 +186,28 @@ export async function checkPackedConsumer(t) {
     tarball,
   ], consumer);
   npm(["run", "build"], consumer);
+  writeFileSync(join(consumer, "motion.jsx"), `
+    import React from "react";
+    import { flushSync } from "react-dom";
+    import { createRoot } from "react-dom/client";
+    import { Board } from "@tempo-v2/core-components";
+    const root = createRoot(document.getElementById("root"));
+    globalThis.renderMotionBoard = moved => flushSync(() => root.render(<Board
+      ariaLabel="Motion board" maxSize={320} mode="free" orientation="white" turn="white"
+      positionIdentity="motion" positionRevision={Number(moved)}
+      fen={moved ? "4k3/8/8/8/4P3/8/8/4K3 w - - 0 1" : "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"}
+    />));
+    globalThis.unmountMotionBoard = () => root.unmount();
+    globalThis.renderMotionBoard(false);
+  `);
+  npm(["exec", "--", "esbuild", "motion.jsx", "--bundle", "--format=esm", "--outfile=public/motion.js"], consumer);
 
   const publicDirectory = join(consumer, "public");
   const files = new Map(readdirSync(publicDirectory).map(file => [
     file, readFileSync(join(publicDirectory, file)),
   ]));
+  files.set("motion.html", Buffer.from(`<!doctype html><link rel="stylesheet" href="/main.css">
+    <div id="root"></div><script type="module" src="/motion.js"></script>`));
   const server = createServer((request, response) => {
     const pathname = new URL(request.url, "http://localhost").pathname;
     const file = pathname === "/" ? "index.html" : pathname.slice(1);
@@ -134,6 +227,7 @@ export async function checkPackedConsumer(t) {
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
   const url = `http://127.0.0.1:${server.address().port}/`;
+  await checkMotionPreference(browser, url);
   await page.goto(url);
 
   const board = page.locator("cg-board");
