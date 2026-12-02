@@ -24,10 +24,19 @@ export class BoardController {
   private autoShapes: BoardShape[] = [];
   private drawnShapes: BoardShape[] = [];
   private readonly reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
+  private stopWatchingMotion?: () => void;
 
   attach(api: Api): void {
     this.api = api;
-    this.reducedMotion?.addEventListener("change", this.updateAnimation);
+    const motion = this.reducedMotion;
+    if (!motion) return;
+    if (typeof motion.addEventListener === "function" && typeof motion.removeEventListener === "function") {
+      motion.addEventListener("change", this.updateAnimation);
+      this.stopWatchingMotion = () => motion.removeEventListener("change", this.updateAnimation);
+    } else if (typeof motion.addListener === "function" && typeof motion.removeListener === "function") {
+      motion.addListener(this.updateAnimation);
+      this.stopWatchingMotion = () => motion.removeListener(this.updateAnimation);
+    }
   }
 
   private pieceAnimation(duration = 180): NonNullable<Config["animation"]> {
@@ -222,7 +231,8 @@ export class BoardController {
   destroy(): void {
     if (!this.active) return;
     this.active = false;
-    this.reducedMotion?.removeEventListener("change", this.updateAnimation);
+    this.stopWatchingMotion?.();
+    this.stopWatchingMotion = undefined;
     this.generation += 1;
     if (this.api) {
       this.api.cancelMove();
