@@ -62,6 +62,8 @@ export interface BoardProps extends PositionIdentity {
   readonly drawingEnabled?: boolean;
   /** Permit drawing while piece movement is locked or read-only. */
   readonly drawingWhileLocked?: boolean;
+  /** On a locked drawing board, use only right-button gestures and this brush. */
+  readonly lockedDrawingBrush?: "green" | "red" | "blue" | "yellow";
   readonly theme?: BoardTheme;
   readonly pieceSet?: PieceSet;
   readonly coordinates?: "squares" | "edges";

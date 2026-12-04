@@ -67,6 +67,9 @@ export class BoardController {
       (this.canInteract() || Boolean(this.props?.drawingWhileLocked));
   }
 
+  lockedDrawingBrush = (): BoardProps["lockedDrawingBrush"] =>
+    this.canDraw() && !this.canInteract() ? this.props?.lockedDrawingBrush : undefined;
+
   private events(): Config {
     const generation = this.generation;
     const current = () => generation === this.generation && this.canInteract() ? this.props : undefined;
@@ -106,6 +109,7 @@ export class BoardController {
       Boolean(previous.locked) !== Boolean(next.locked) || Boolean(previous.readOnly) !== Boolean(next.readOnly) ||
       (previous.drawingEnabled !== false) !== (next.drawingEnabled !== false) ||
       Boolean(previous.drawingWhileLocked) !== Boolean(next.drawingWhileLocked) ||
+      previous.lockedDrawingBrush !== next.lockedDrawingBrush ||
       !sameDestinations(previous.destinations, next.destinations);
     // Snapshot all mutable input data. Future callback-only updates use the latest committed handlers.
     this.props = { ...next, destinations: copyDestinations(next.destinations),
