@@ -124,7 +124,8 @@ export const Board = forwardRef<BoardHandle, BoardProps>(function Board(props, r
     const surface = surfaceRef.current;
     if (!surface) return;
     const controller = new BoardController();
-    controller.attach(createRenderer(surface, controller.initialConfiguration(props), controller.reportRejectedMove));
+    controller.attach(createRenderer(surface, controller.initialConfiguration(props),
+      controller.reportRejectedMove, controller.lockedDrawingBrush));
     controllerRef.current = controller;
     const refresh = () => controller.clearInputBounds();
     surface.addEventListener("mousedown", refresh, true);

@@ -15,17 +15,19 @@ import * as drag from "@lichess-org/chessground/drag";
 import * as draw from "@lichess-org/chessground/draw";
 import { eventPosition, memo, isRightButton, createEl, setVisible } from "@lichess-org/chessground/util";
 import type { MouchEvent } from "@lichess-org/chessground/types";
-import type { Square } from "./types.js";
+import type { BoardProps, Square } from "./types.js";
 import { reportRejectedSelection } from "./position.js";
 
 export function createRenderer(element: HTMLElement, config: Config,
-  reportRejectedMove: (from: Square, to: Square) => void): Api {
+  reportRejectedMove: (from: Square, to: Square) => void,
+  lockedDrawingBrush: () => BoardProps["lockedDrawingBrush"]): Api {
   const state = defaults() as State;
   configure(state, config);
   let alive = true;
   let frame: number | undefined;
   let unbindBoard = () => {};
   let unbindDocument = () => {};
+  const currentDrawing = () => state.drawable.current;
   const resize = () => {
     if (!alive) return;
     state.dom.bounds.clear();
@@ -77,10 +79,19 @@ export function createRenderer(element: HTMLElement, config: Config,
     const onStart = (event: Event) => {
       if (!alive || state.dom.elements !== elements) return;
       const input = event as MouchEvent;
+      const brush = lockedDrawingBrush();
+      if (brush && !isRightButton(input)) return;
       if (state.draggable.current) drag.cancel(state);
       else if (state.drawable.current) draw.cancel(state);
       else if (input.shiftKey || isRightButton(input)) {
-        if (state.drawable.enabled) draw.start(state, input);
+        if (state.drawable.enabled) {
+          draw.start(state, input);
+          const drawing = currentDrawing();
+          if (brush && drawing) {
+            drawing.brush = brush;
+            drawing.snapToValidMove = false;
+          }
+        }
       } else if (!state.viewOnly) {
         if ((input.isTrusted || state.trustAllEvents) && (input.buttons ?? 0) <= 1 && (input.touches?.length ?? 0) <= 1) {
           const position = eventPosition(input);
@@ -103,11 +114,22 @@ export function createRenderer(element: HTMLElement, config: Config,
   redrawAll();
   // Observe the held piece before Chessground clears it on release.
   const onRelease = (event: Event) => {
+    const input = event as MouchEvent;
+    const drawing = currentDrawing();
+    if (alive && drawing && lockedDrawingBrush()) {
+      const pos = eventPosition(input);
+      drawing.mouseSq = isRightButton(input) && pos
+        ? getKeyAtDomPos(pos, whitePov(state), state.dom.bounds())
+        : undefined;
+      drawing.dest = drawing.mouseSq === drawing.orig ? undefined : drawing.mouseSq;
+      draw.end(state);
+      return;
+    }
     const current = state.draggable.current;
     if (!alive || !current?.started || current.newPiece || state.drawable.current ||
         state.movable.color !== state.turnColor || current.piece.color !== state.turnColor ||
         (event.type === "touchend" && current.originTarget !== event.target)) return;
-    const to = getKeyAtDomPos(eventPosition(event as MouchEvent) ?? current.pos, whitePov(state), state.dom.bounds());
+    const to = getKeyAtDomPos(eventPosition(input) ?? current.pos, whitePov(state), state.dom.bounds());
     if (to && to !== "a0" && current.orig !== "a0" && to !== current.orig &&
         !canMove(state, current.orig, to)) reportRejectedMove(current.orig, to);
   };
