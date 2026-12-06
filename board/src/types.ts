@@ -1,4 +1,4 @@
-import type { CSSProperties, KeyboardEventHandler } from "react";
+import type { CSSProperties, KeyboardEventHandler, ReactNode } from "react";
 
 export type BoardColor = "white" | "black";
 export type Square = `${"a" | "b" | "c" | "d" | "e" | "f" | "g" | "h"}${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`;
@@ -69,6 +69,8 @@ export interface BoardProps extends PositionIdentity {
   readonly coordinates?: "squares" | "edges";
   readonly lastMove?: readonly [Square, Square];
   readonly shapes?: readonly BoardShape[];
+  /** Read-only content sharing the measured, oriented board surface. */
+  readonly surfaceOverlay?: ReactNode;
   readonly drawnShapes?: readonly BoardShape[];
   readonly maxSize?: number;
   /** Duration of piece movement in milliseconds. Defaults to 180 and respects reduced motion. */
