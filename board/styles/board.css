@@ -19,6 +19,7 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.tempo-board-surface-overlay { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
 .tempo-board-surface { position: relative; --tempo-light: #f0d9b5; --tempo-dark: #b58863; }
 .tempo-board-resize-handle {
   position: absolute;

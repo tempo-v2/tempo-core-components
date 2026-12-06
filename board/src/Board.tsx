@@ -225,6 +225,9 @@ export const Board = forwardRef<BoardHandle, BoardProps>(function Board(props, r
       {keyboardEnabled && cursor && <span aria-hidden="true" className="tempo-board-keyboard-square"
         style={{ left: (white ? cursorFile : 7 - cursorFile) * 12.5 + "%",
           top: (white ? 7 - cursorRank : cursorRank) * 12.5 + "%" }} />}
+      {props.surfaceOverlay != null && <div className="tempo-board-surface-overlay">
+        {props.surfaceOverlay}
+      </div>}
       {canResize && (
         <div className="tempo-board-resize-handle" aria-hidden="true" title="Drag to resize board"
           onPointerDown={startResize} onPointerMove={moveResize} onPointerUp={finishResize}
