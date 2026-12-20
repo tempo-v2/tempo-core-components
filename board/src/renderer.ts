@@ -9,7 +9,7 @@ import { renderWrap } from "@lichess-org/chessground/wrap";
 import { render, renderResized, updateBounds } from "@lichess-org/chessground/render";
 import { render as renderAutoPieces, renderResized as resizeAutoPieces } from "@lichess-org/chessground/autoPieces";
 import { renderSvg } from "@lichess-org/chessground/svg";
-import { canMove, getKeyAtDomPos, whitePov } from "@lichess-org/chessground/board";
+import { canMove, getKeyAtDomPos, getSnappedKeyAtDomPos, whitePov } from "@lichess-org/chessground/board";
 import * as drag from "@lichess-org/chessground/drag";
 import * as draw from "@lichess-org/chessground/draw";
 import { eventPosition, memo, isRightButton, createEl, setVisible } from "@lichess-org/chessground/util";
@@ -215,27 +215,43 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     drag.cancel(state);
     draw.cancel(state);
   };
-  // Observe the held piece before Chessground clears it on release.
+  // Complete the matched gesture here in capture phase. A target listener may
+  // stop propagation, so a later document bubble listener cannot own release.
   const onRelease = (event: Event) => {
     if (!alive || !matchesInput(event)) return;
     const input = event as MouchEvent;
+    const changed = event.type === "touchend"
+      ? Array.from(input.changedTouches ?? []).find(touch => touch.identifier === activeTouchId)
+      : undefined;
+    const position: [number, number] | undefined = changed
+      ? [changed.clientX, changed.clientY] : eventPosition(input);
     const drawing = currentDrawing();
-    if (alive && drawing && lockedDrawingBrush()) {
-      const pos = eventPosition(input);
-      drawing.mouseSq = isRightButton(input) && pos
-        ? getKeyAtDomPos(pos, whitePov(state), state.dom.bounds())
-        : undefined;
-      drawing.dest = drawing.mouseSq === drawing.orig ? undefined : drawing.mouseSq;
-      draw.end(state);
-      return;
-    }
     const current = state.draggable.current;
-    if (!alive || !current?.started || current.newPiece || state.drawable.current ||
-        state.movable.color !== state.turnColor || current.piece.color !== state.turnColor ||
-        (event.type === "touchend" && current.originTarget !== event.target)) return;
-    const to = getKeyAtDomPos(eventPosition(input) ?? current.pos, whitePov(state), state.dom.bounds());
-    if (to && to !== "a0" && current.orig !== "a0" && to !== current.orig &&
-        !canMove(state, current.orig, to)) reportRejectedMove(current.orig, to);
+    if (drawing && position) {
+      drawing.pos = position;
+      const direct = getKeyAtDomPos(position, whitePov(state), state.dom.bounds());
+      if (!direct) drawing.snapToValidMove = false;
+      const mouseSq = drawing.snapToValidMove
+        ? getSnappedKeyAtDomPos(drawing.orig, position, whitePov(state), state.dom.bounds()) : direct;
+      drawing.mouseSq = mouseSq;
+      drawing.dest = mouseSq !== drawing.orig ? mouseSq : undefined;
+    }
+    if (current && position) {
+      current.pos = position;
+      const dx = position[0] - current.origPos[0], dy = position[1] - current.origPos[1];
+      if (!current.started && dx * dx + dy * dy >= state.draggable.distance ** 2) current.started = true;
+    }
+    const sameTouchTarget = event.type !== "touchend" || !current || current.newPiece || current.originTarget === event.target;
+    const to = current && getKeyAtDomPos(position ?? current.pos, whitePov(state), state.dom.bounds());
+    const rejected = current && sameTouchTarget && current.started && !current.newPiece && !drawing &&
+      state.movable.color === state.turnColor && current.piece.color === state.turnColor &&
+      to && to !== "a0" && current.orig !== "a0" && to !== current.orig && !canMove(state, current.orig, to)
+      ? { from: current.orig, to } : undefined;
+    clearActiveInput();
+    if (rejected) reportRejectedMove(rejected.from, rejected.to);
+    if (!alive) return;
+    if (state.drawable.current) { if (state.drawable.enabled) draw.end(state); }
+    else if (!state.viewOnly) drag.end(state, input);
   };
   const onTouchCancel = (event: Event) => {
     if (!alive || !matchesInput(event)) return;
@@ -255,13 +271,6 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     if (state.drawable.current) { if (state.drawable.enabled) draw.move(state, input); }
     else if (!state.viewOnly) drag.move(state, input);
   };
-  const onEnd = (event: Event) => {
-    if (!alive || !matchesInput(event)) return;
-    const input = event as MouchEvent;
-    if (state.drawable.current) { if (state.drawable.enabled) draw.end(state); }
-    else if (!state.viewOnly) drag.end(state, input);
-    clearActiveInput();
-  };
   const onScroll = () => state.dom.bounds.clear();
   // This mirrors Chessground's document binding, with session routing added.
   // Coordinate refresh is retained for browsers without ResizeObserver.
@@ -274,8 +283,6 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   window.addEventListener("blur", onBlur);
   document.addEventListener("mousemove", onMove);
   document.addEventListener("touchmove", onMove);
-  document.addEventListener("mouseup", onEnd);
-  document.addEventListener("touchend", onEnd);
   document.addEventListener("scroll", onScroll, { capture: true, passive: true });
   window.addEventListener("resize", onScroll, { passive: true });
   unbindDocument = () => {
@@ -287,8 +294,6 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     window.removeEventListener("blur", onBlur);
     document.removeEventListener("mousemove", onMove);
     document.removeEventListener("touchmove", onMove);
-    document.removeEventListener("mouseup", onEnd);
-    document.removeEventListener("touchend", onEnd);
     document.removeEventListener("scroll", onScroll, true);
     window.removeEventListener("resize", onScroll);
     clearActiveInput();
