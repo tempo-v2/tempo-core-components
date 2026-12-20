@@ -57,6 +57,8 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   let activeTouchId: number | undefined;
   let activeInput: "touch" | "mouse" | undefined;
   let activeMouseButton: number | undefined;
+  const clearActiveInput = () => { activeTouchId = undefined; activeInput = undefined; activeMouseButton = undefined; };
+  const abandonInput = () => { clearActiveInput(); drag.cancel(state); draw.cancel(state); };
   const reportRejectedMove = (from: Square, to: Square) => {
     const current = policy;
     if (alive && current?.canInteract && current.mode === "legal")
@@ -151,8 +153,12 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     const onStart = (event: Event) => {
       if (!alive || state.dom.elements !== elements) return;
       const input = event as MouchEvent;
-      // An additional start is not authority to retire an already-held input.
-      if (activeInput && (state.draggable.current || state.drawable.current)) return;
+      // Other buttons and touches cannot retire a held input. A second down
+      // for its own mouse button proves the earlier release was missed.
+      if (activeInput && (state.draggable.current || state.drawable.current)) {
+        if (activeInput === "mouse" && !input.touches && input.button === activeMouseButton) abandonInput();
+        else return;
+      }
       activeTouchId = undefined;
       activeInput = undefined;
       activeMouseButton = undefined;
@@ -209,12 +215,6 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
         Array.from(input.changedTouches ?? []).some(touch => touch.identifier === activeTouchId);
     return activeInput === "mouse" && (event.type !== "mouseup" || input.button === activeMouseButton);
   };
-  const clearActiveInput = () => { activeTouchId = undefined; activeInput = undefined; activeMouseButton = undefined; };
-  const abandonInput = () => {
-    clearActiveInput();
-    drag.cancel(state);
-    draw.cancel(state);
-  };
   // Complete the matched gesture here in capture phase. A target listener may
   // stop propagation, so a later document bubble listener cannot own release.
   const onRelease = (event: Event) => {
@@ -268,9 +268,23 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     if (Array.from(input.changedTouches ?? []).some(touch => touch.identifier !== activeTouchId)) abandonInput();
   };
   const onBlur = () => { if (alive) abandonInput(); };
+  // A renewed down may land outside this board; fence its old gesture without
+  // stopping the new event or interfering with another button's chord.
+  const onMouseStart = (event: Event) => {
+    const input = event as MouchEvent;
+    if (!alive || activeInput !== "mouse" || input.button !== activeMouseButton ||
+        state.dom.elements.board.contains(event.target as Node | null)) return;
+    abandonInput();
+  };
   const onMove = (event: Event) => {
     if (!alive || !matchesInput(event)) return;
     const input = event as MouchEvent;
+    // DOM button indexes and `buttons` masks have a different middle/right order.
+    const mask = activeMouseButton === undefined ? undefined : [1, 4, 2, 8, 16][activeMouseButton];
+    if (activeInput === "mouse" && mask !== undefined && typeof input.buttons === "number" && !(input.buttons & mask)) {
+      abandonInput();
+      return;
+    }
     if (state.drawable.current) { if (state.drawable.enabled) draw.move(state, input); }
     else if (!state.viewOnly) drag.move(state, input);
   };
@@ -283,9 +297,10 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   document.addEventListener("touchend", onRelease, true);
   document.addEventListener("touchcancel", onTouchCancel, true);
   document.addEventListener("touchstart", onAdditionalTouchStart, true);
+  document.addEventListener("mousedown", onMouseStart, true);
   window.addEventListener("blur", onBlur);
-  document.addEventListener("mousemove", onMove);
-  document.addEventListener("touchmove", onMove);
+  document.addEventListener("mousemove", onMove, true);
+  document.addEventListener("touchmove", onMove, true);
   document.addEventListener("scroll", onScroll, { capture: true, passive: true });
   window.addEventListener("resize", onScroll, { passive: true });
   unbindDocument = () => {
@@ -294,9 +309,10 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     document.removeEventListener("touchend", onRelease, true);
     document.removeEventListener("touchcancel", onTouchCancel, true);
     document.removeEventListener("touchstart", onAdditionalTouchStart, true);
+    document.removeEventListener("mousedown", onMouseStart, true);
     window.removeEventListener("blur", onBlur);
-    document.removeEventListener("mousemove", onMove);
-    document.removeEventListener("touchmove", onMove);
+    document.removeEventListener("mousemove", onMove, true);
+    document.removeEventListener("touchmove", onMove, true);
     document.removeEventListener("scroll", onScroll, true);
     window.removeEventListener("resize", onScroll);
     clearActiveInput();

@@ -31,4 +31,6 @@ and release events affect only the input session that started on that board.
 A second simultaneous touch or loss of window focus cancels the held input;
 other mouse buttons cannot finish an existing mouse gesture. A matched release
 uses its final coordinates against current board bounds and finishes even if
-target event propagation stops.
+target event propagation stops. If a mouse release is missed, observing that
+the initiating button is no longer held or a new down for that button cancels
+the abandoned gesture; other held buttons remain independent.
