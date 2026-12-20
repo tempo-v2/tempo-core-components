@@ -18,3 +18,11 @@ Board consumers can set the CSS custom properties `--tempo-board-light` and
 `--tempo-board-dark` on the Board root to customize the brown board colors.
 Arrow outlines and coordinate rendering are owned by the Board. Use
 `coordinates="inset"` for edge labels inside the board.
+
+Board interaction ownership: the renderer alone owns Chessground state, held
+input, and the generation fence for delayed input events. The controller passes
+current input policy and handlers as values and uses addressed renderer commands
+and detached input snapshots. The renderer never reads controller lifecycle or
+private state. Replacing a position, locking, or disposing the board fences old
+move and drawing callbacks; changing a callback alone updates the handler without
+restarting the held position.

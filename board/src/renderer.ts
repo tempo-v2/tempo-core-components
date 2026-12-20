@@ -15,18 +15,52 @@ import * as drag from "@lichess-org/chessground/drag";
 import * as draw from "@lichess-org/chessground/draw";
 import { eventPosition, memo, isRightButton, createEl, setVisible } from "@lichess-org/chessground/util";
 import type { MouchEvent } from "@lichess-org/chessground/types";
-import type { BoardProps, Square } from "./types.js";
-import { reportRejectedSelection } from "./position.js";
+import type { BoardInputSnapshot, BoardMode, BoardProps, BoardShape, Square } from "./types.js";
+import type { DrawShape } from "@lichess-org/chessground/draw";
+import { drawingShapes, reportRejectedSelection } from "./position.js";
+
+// Values and outward event handlers only; this adapter never reads Controller state.
+export interface InputPolicy {
+  readonly identity: string;
+  readonly revision: number;
+  readonly mode: BoardMode;
+  readonly canInteract: boolean;
+  readonly canDraw: boolean;
+  readonly lockedBrush: BoardProps["lockedDrawingBrush"];
+  readonly onMove: BoardProps["onMove"];
+  readonly onFreeMove: BoardProps["onFreeMove"];
+  readonly onRejectedMove: BoardProps["onRejectedMove"];
+  readonly onSelect: BoardProps["onSelect"];
+  readonly onDrawingChange: BoardProps["onDrawingChange"];
+}
+export type BoardRendererApi = Pick<Api, "set" | "cancelMove" | "redrawAll" | "setShapes" | "setAutoShapes" | "destroy"> & {
+  setInputPolicy(policy: InputPolicy, invalidated: boolean): Config | undefined;
+  cancelDrawing(): void;
+  setAnimation(animation: NonNullable<Config["animation"]>): void;
+  setWithoutAnimation(config: Config): void;
+  inputSnapshot(): BoardInputSnapshot | null;
+  previewPromotion: (square: Square, role: "queen" | "rook" | "bishop" | "knight") => void;
+  clearInputBounds(): void;
+  describeSquare(square: Square): string;
+  selectInputSquare(square: Square | null): void;
+};
+const isSquare = (value: string): value is Square => /^[a-h][1-8]$/.test(value);
 
 let nextOutlineId = 0;
 
-export function createRenderer(element: HTMLElement, config: Config,
-  reportRejectedMove: (from: Square, to: Square) => void,
-  lockedDrawingBrush: () => BoardProps["lockedDrawingBrush"]): Api {
+export function createRenderer(element: HTMLElement, config: Config): BoardRendererApi {
   const outlineId = `tempo-arrow-outline-${++nextOutlineId}`;
   const state = defaults() as State;
   configure(state, config);
   let alive = true;
+  let policy: InputPolicy | undefined;
+  let eventGeneration = 0;
+  const reportRejectedMove = (from: Square, to: Square) => {
+    const current = policy;
+    if (alive && current?.canInteract && current.mode === "legal")
+      current.onRejectedMove?.({ from, to, positionIdentity: current.identity, positionRevision: current.revision });
+  };
+  const lockedDrawingBrush = () => policy?.lockedBrush;
   let frame: number | undefined;
   let unbindBoard = () => {};
   let unbindDocument = () => {};
@@ -186,7 +220,72 @@ export function createRenderer(element: HTMLElement, config: Config,
     for (const layer of [state.dom.elements.shapes, state.dom.elements.shapesBelow,
       state.dom.elements.custom, state.dom.elements.customBelow]) layer?.querySelector("g")?.replaceChildren();
   };
-  return { ...api,
+  return { set: api.set, cancelMove: api.cancelMove, redrawAll: api.redrawAll,
+    setInputPolicy(next, invalidated) {
+      policy = next;
+      if (!invalidated) return undefined;
+      const generation = ++eventGeneration;
+      const current = () => alive && eventGeneration === generation ? policy : undefined;
+      return {
+        movable: { events: { after: (from, to) => {
+          const p = current();
+          if (!p?.canInteract || p.mode === "select" || !isSquare(from) || !isSquare(to)) return;
+          const event = { from, to, positionIdentity: p.identity, positionRevision: p.revision };
+          if (p.mode === "free") p.onFreeMove?.(event);
+          else p.onMove?.(event);
+        } } },
+        events: { select: square => {
+          const p = current();
+          if (p?.canInteract && p.mode !== "legal" && isSquare(square))
+            p.onSelect?.({ square, positionIdentity: p.identity, positionRevision: p.revision });
+        } },
+        drawable: { onChange: (shapes: DrawShape[]) => {
+          const p = current();
+          if (p?.canDraw) p.onDrawingChange?.({ shapes: drawingShapes(shapes as BoardShape[]),
+            positionIdentity: p.identity, positionRevision: p.revision });
+        } },
+      };
+    },
+    cancelDrawing: () => { if (alive) draw.cancel(state); },
+    setAnimation: animation => {
+      if (!alive) return;
+      if (!animation.enabled) state.animation.current = undefined;
+      api.set({ animation });
+    },
+    setWithoutAnimation: config => {
+      if (!alive) return;
+      const animation = state.animation;
+      const enabled = animation.enabled;
+      animation.current = undefined;
+      animation.enabled = false;
+      try { api.set(config); } finally { animation.enabled = enabled; }
+    },
+    inputSnapshot: () => {
+      const drag = state.draggable.current;
+      if (!alive || !drag || !isSquare(drag.orig)) return null;
+      const bounds = state.dom.bounds();
+      const element = typeof drag.element === "function" ? undefined : drag.element;
+      const match = element?.style.transform.match(/^translate\(\s*(-?[\d.]+)px,\s*(-?[\d.]+)px\s*\)$/);
+      return { started: drag.started, origin: drag.orig, originalPointer: [drag.origPos[0], drag.origPos[1]],
+        orientation: state.orientation, bounds: { left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height },
+        animation: { enabled: state.animation.enabled, durationMs: state.animation.duration },
+        piecePosition: match ? [Number(match[1]), Number(match[2])] : null };
+    },
+    previewPromotion: (square, role) => {
+      if (!alive || state.lastMove?.[1] !== square) return;
+      const piece = state.pieces.get(square);
+      if (piece?.role === "pawn") { state.pieces.set(square, { ...piece, role }); state.dom.redraw(); }
+    },
+    clearInputBounds: () => { if (alive) state.dom.bounds.clear(); },
+    describeSquare: square => {
+      const piece = alive ? state.pieces.get(square) : undefined;
+      return piece ? `${square}, ${piece.color} ${piece.role}` : `${square}, empty`;
+    },
+    selectInputSquare: square => {
+      if (!alive || !policy?.canInteract) return;
+      reportRejectedSelection(state, square ?? undefined, reportRejectedMove);
+      api.selectSquare(square);
+    },
     setShapes: shapes => { if (alive) { invalidateShapes(); api.setShapes(shapes); } },
     setAutoShapes: shapes => { if (alive) { invalidateShapes(); api.setAutoShapes(shapes); } },
     destroy: () => {
@@ -194,6 +293,8 @@ export function createRenderer(element: HTMLElement, config: Config,
       api.cancelMove();
       draw.cancel(state);
       alive = false;
+      eventGeneration += 1;
+      policy = undefined;
       if (frame !== undefined) cancelAnimationFrame(frame);
       frame = undefined;
       api.destroy();
