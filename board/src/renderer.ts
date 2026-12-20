@@ -57,7 +57,8 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   let activeTouchId: number | undefined;
   let activeInput: "touch" | "mouse" | undefined;
   let activeMouseButton: number | undefined;
-  const clearActiveInput = () => { activeTouchId = undefined; activeInput = undefined; activeMouseButton = undefined; };
+  let activeMouseStart: Event | undefined;
+  const clearActiveInput = () => { activeTouchId = undefined; activeInput = undefined; activeMouseButton = undefined; activeMouseStart = undefined; };
   const abandonInput = () => { clearActiveInput(); drag.cancel(state); draw.cancel(state); };
   const reportRejectedMove = (from: Square, to: Square) => {
     const current = policy;
@@ -162,6 +163,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
       activeTouchId = undefined;
       activeInput = undefined;
       activeMouseButton = undefined;
+      activeMouseStart = undefined;
       const brush = lockedDrawingBrush();
       if (brush && !isRightButton(input)) return;
       if (state.draggable.current) drag.cancel(state);
@@ -192,6 +194,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
         } else if (!input.touches) {
           activeInput = "mouse";
           activeMouseButton = input.button ?? 0;
+          activeMouseStart = event;
         }
       }
     };
@@ -272,8 +275,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   // stopping the new event or interfering with another button's chord.
   const onMouseStart = (event: Event) => {
     const input = event as MouchEvent;
-    if (!alive || activeInput !== "mouse" || input.button !== activeMouseButton ||
-        state.dom.elements.board.contains(event.target as Node | null)) return;
+    if (!alive || activeInput !== "mouse" || input.button !== activeMouseButton || event === activeMouseStart) return;
     abandonInput();
   };
   const onMove = (event: Event) => {
