@@ -197,6 +197,10 @@ export async function checkPackedConsumer(t) {
       positionIdentity="motion" positionRevision={Number(moved)}
       fen={moved ? "4k3/8/8/8/4P3/8/8/4K3 w - - 0 1" : "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"}
     />));
+    globalThis.renderInsetBoard = orientation => flushSync(() => root.render(<Board
+      ariaLabel="Inset board" maxSize={320} mode="free" orientation={orientation} turn="white"
+      coordinates="inset" positionIdentity="inset" positionRevision={0}
+      fen="4k3/8/8/8/8/8/8/4K3 w - - 0 1" />));
     globalThis.unmountMotionBoard = () => root.unmount();
     globalThis.renderMotionBoard(false);
   `);
@@ -228,6 +232,16 @@ export async function checkPackedConsumer(t) {
   page.on("pageerror", error => pageErrors.push(error.message));
   const url = `http://127.0.0.1:${server.address().port}/`;
   await checkMotionPreference(browser, url);
+  // Inset ranks must align to the squares for both orientations. This checks
+  // the computed cascade, including the packaged Chessground stylesheet.
+  await page.goto(new URL("motion.html", url).href);
+  for (const orientation of ["white", "black"]) {
+    await page.evaluate(orientation => globalThis.renderInsetBoard(orientation), orientation);
+    const ranks = page.locator(".tempo-coordinates-inset coords.ranks coord");
+    assert.equal(await ranks.count(), 8);
+    assert.deepEqual(await ranks.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).transform)),
+      Array(8).fill("none"), `inset rank transforms (${orientation})`);
+  }
   await page.goto(url);
 
   const board = page.locator("cg-board");

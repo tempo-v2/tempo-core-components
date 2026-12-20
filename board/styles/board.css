@@ -110,6 +110,7 @@
   transform: none;
 }
 .tempo-board .tempo-coordinates-inset coords.ranks coord {
+  transform: none;
   place-items: start;
   min-height: 0;
   padding: min(2px, .8cqw) min(3px, 1.25cqw) 0;

@@ -82,13 +82,15 @@ export function createRenderer(element: HTMLElement, config: Config,
       render(state);
       if (elements.autoPieces) renderAutoPieces(state, elements.autoPieces);
       if (!skipSvg && elements.shapes) {
+        const previousSvgHash = state.drawable.prevSvgHash;
         renderSvg(state, elements);
-        for (const [layer, suffix] of [[elements.shapes, "above"], [elements.shapesBelow, "below"]] as const) {
+        if (state.drawable.prevSvgHash !== previousSvgHash) for (const [layer, suffix] of [[elements.shapes, "above"], [elements.shapesBelow, "below"]] as const) {
           // Highlighted arrows contain a separate blurred glow; outline only
           // the actual line, not the glow or circles.
           for (const line of layer?.querySelectorAll("g line") ?? []) {
             if (line.parentElement?.getAttribute("filter") === "url(#cg-filter-blur)") continue;
-            line.setAttribute("filter", `url(#${outlineId}-${suffix})`);
+            const reference = `url(#${outlineId}-${suffix})`;
+            if (line.getAttribute("filter") !== reference) line.setAttribute("filter", reference);
           }
         }
         // Encoding changes the renderer's string length. Use the literal length
