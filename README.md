@@ -28,3 +28,5 @@ move and drawing callbacks; changing a callback alone updates the handler withou
 restarting the held position. A matching touch cancellation abandons any held
 piece or drawing and cannot complete it on a later release. Document movement
 and release events affect only the input session that started on that board.
+A second simultaneous touch or loss of window focus cancels the held input;
+other mouse buttons cannot finish an existing mouse gesture.

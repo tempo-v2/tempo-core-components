@@ -56,6 +56,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   let eventGeneration = 0;
   let activeTouchId: number | undefined;
   let activeInput: "touch" | "mouse" | undefined;
+  let activeMouseButton: number | undefined;
   const reportRejectedMove = (from: Square, to: Square) => {
     const current = policy;
     if (alive && current?.canInteract && current.mode === "legal")
@@ -150,8 +151,11 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     const onStart = (event: Event) => {
       if (!alive || state.dom.elements !== elements) return;
       const input = event as MouchEvent;
+      // An additional start is not authority to retire an already-held input.
+      if (activeInput && (state.draggable.current || state.drawable.current)) return;
       activeTouchId = undefined;
       activeInput = undefined;
+      activeMouseButton = undefined;
       const brush = lockedDrawingBrush();
       if (brush && !isRightButton(input)) return;
       if (state.draggable.current) drag.cancel(state);
@@ -179,7 +183,10 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
         if (input.touches?.length === 1) {
           activeInput = "touch";
           activeTouchId = input.touches[0].identifier;
-        } else if (!input.touches) activeInput = "mouse";
+        } else if (!input.touches) {
+          activeInput = "mouse";
+          activeMouseButton = input.button ?? 0;
+        }
       }
     };
     const onContextMenu = (event: Event) => { if (alive) event.preventDefault(); };
@@ -200,9 +207,14 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     if (event.type.startsWith("touch"))
       return activeInput === "touch" && activeTouchId !== undefined &&
         Array.from(input.changedTouches ?? []).some(touch => touch.identifier === activeTouchId);
-    return activeInput === "mouse";
+    return activeInput === "mouse" && (event.type !== "mouseup" || input.button === activeMouseButton);
   };
-  const clearActiveInput = () => { activeTouchId = undefined; activeInput = undefined; };
+  const clearActiveInput = () => { activeTouchId = undefined; activeInput = undefined; activeMouseButton = undefined; };
+  const abandonInput = () => {
+    clearActiveInput();
+    drag.cancel(state);
+    draw.cancel(state);
+  };
   // Observe the held piece before Chessground clears it on release.
   const onRelease = (event: Event) => {
     if (!alive || !matchesInput(event)) return;
@@ -227,10 +239,16 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   };
   const onTouchCancel = (event: Event) => {
     if (!alive || !matchesInput(event)) return;
-    clearActiveInput();
-    drag.cancel(state);
-    draw.cancel(state);
+    abandonInput();
   };
+  // Chessground ignores movement with two global touches and would otherwise
+  // release at the last single-touch square. Retire that ambiguous gesture.
+  const onAdditionalTouchStart = (event: Event) => {
+    const input = event as MouchEvent;
+    if (!alive || activeInput !== "touch" || activeTouchId === undefined) return;
+    if (Array.from(input.changedTouches ?? []).some(touch => touch.identifier !== activeTouchId)) abandonInput();
+  };
+  const onBlur = () => { if (alive) abandonInput(); };
   const onMove = (event: Event) => {
     if (!alive || !matchesInput(event)) return;
     const input = event as MouchEvent;
@@ -252,6 +270,8 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   document.addEventListener("mouseup", onRelease, true);
   document.addEventListener("touchend", onRelease, true);
   document.addEventListener("touchcancel", onTouchCancel, true);
+  document.addEventListener("touchstart", onAdditionalTouchStart, true);
+  window.addEventListener("blur", onBlur);
   document.addEventListener("mousemove", onMove);
   document.addEventListener("touchmove", onMove);
   document.addEventListener("mouseup", onEnd);
@@ -263,6 +283,8 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     document.removeEventListener("mouseup", onRelease, true);
     document.removeEventListener("touchend", onRelease, true);
     document.removeEventListener("touchcancel", onTouchCancel, true);
+    document.removeEventListener("touchstart", onAdditionalTouchStart, true);
+    window.removeEventListener("blur", onBlur);
     document.removeEventListener("mousemove", onMove);
     document.removeEventListener("touchmove", onMove);
     document.removeEventListener("mouseup", onEnd);
