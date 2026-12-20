@@ -219,6 +219,9 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   // stop propagation, so a later document bubble listener cannot own release.
   const onRelease = (event: Event) => {
     if (!alive || !matchesInput(event)) return;
+    // A board can move without a resize or pointer event. Resolve this release
+    // against its current geometry, not the last drag-frame bounds.
+    state.dom.bounds.clear();
     const input = event as MouchEvent;
     const changed = event.type === "touchend"
       ? Array.from(input.changedTouches ?? []).find(touch => touch.identifier === activeTouchId)
