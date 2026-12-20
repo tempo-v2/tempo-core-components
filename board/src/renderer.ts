@@ -9,7 +9,6 @@ import { renderWrap } from "@lichess-org/chessground/wrap";
 import { render, renderResized, updateBounds } from "@lichess-org/chessground/render";
 import { render as renderAutoPieces, renderResized as resizeAutoPieces } from "@lichess-org/chessground/autoPieces";
 import { renderSvg } from "@lichess-org/chessground/svg";
-import { bindDocument } from "@lichess-org/chessground/events";
 import { canMove, getKeyAtDomPos, whitePov } from "@lichess-org/chessground/board";
 import * as drag from "@lichess-org/chessground/drag";
 import * as draw from "@lichess-org/chessground/draw";
@@ -56,6 +55,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   let policy: InputPolicy | undefined;
   let eventGeneration = 0;
   let activeTouchId: number | undefined;
+  let activeInput: "touch" | "mouse" | undefined;
   const reportRejectedMove = (from: Square, to: Square) => {
     const current = policy;
     if (alive && current?.canInteract && current.mode === "legal")
@@ -145,12 +145,13 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     state.drawable.prevSvgHash = "";
     updateBounds(state);
     redrawNow();
-    // Only package-supported piece/drawing input is bound. The upstream document
-    // binder returns a disposer; its board binder's observer is unowned.
+    // Bind only package-supported piece/drawing input. The package owns its
+    // observer and document listeners so both can be disposed together.
     const onStart = (event: Event) => {
       if (!alive || state.dom.elements !== elements) return;
       const input = event as MouchEvent;
       activeTouchId = undefined;
+      activeInput = undefined;
       const brush = lockedDrawingBrush();
       if (brush && !isRightButton(input)) return;
       if (state.draggable.current) drag.cancel(state);
@@ -174,8 +175,12 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
       }
       // Remember only a touch that actually began a drawing or piece drag.
       // A cancellation for another finger or board must not cancel this input.
-      if (input.touches?.length === 1 && (state.draggable.current || state.drawable.current))
-        activeTouchId = input.touches[0].identifier;
+      if (state.draggable.current || state.drawable.current) {
+        if (input.touches?.length === 1) {
+          activeInput = "touch";
+          activeTouchId = input.touches[0].identifier;
+        } else if (!input.touches) activeInput = "mouse";
+      }
     };
     const onContextMenu = (event: Event) => { if (alive) event.preventDefault(); };
     elements.board.addEventListener("contextmenu", onContextMenu);
@@ -188,12 +193,20 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     };
   };
   redrawAll();
+  // Route document input by the gesture that actually started on this board.
+  // Never stop propagation: independently mounted boards each own a listener.
+  const matchesInput = (event: Event): boolean => {
+    const input = event as MouchEvent;
+    if (event.type.startsWith("touch"))
+      return activeInput === "touch" && activeTouchId !== undefined &&
+        Array.from(input.changedTouches ?? []).some(touch => touch.identifier === activeTouchId);
+    return activeInput === "mouse";
+  };
+  const clearActiveInput = () => { activeTouchId = undefined; activeInput = undefined; };
   // Observe the held piece before Chessground clears it on release.
   const onRelease = (event: Event) => {
+    if (!alive || !matchesInput(event)) return;
     const input = event as MouchEvent;
-    if (event.type === "touchend" && activeTouchId !== undefined &&
-        Array.from(input.changedTouches ?? []).some(touch => touch.identifier === activeTouchId))
-      activeTouchId = undefined;
     const drawing = currentDrawing();
     if (alive && drawing && lockedDrawingBrush()) {
       const pos = eventPosition(input);
@@ -213,23 +226,50 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
         !canMove(state, current.orig, to)) reportRejectedMove(current.orig, to);
   };
   const onTouchCancel = (event: Event) => {
-    const input = event as MouchEvent;
-    if (!alive || activeTouchId === undefined ||
-        !Array.from(input.changedTouches ?? []).some(touch => touch.identifier === activeTouchId)) return;
-    activeTouchId = undefined;
+    if (!alive || !matchesInput(event)) return;
+    clearActiveInput();
     drag.cancel(state);
     draw.cancel(state);
   };
+  const onMove = (event: Event) => {
+    if (!alive || !matchesInput(event)) return;
+    const input = event as MouchEvent;
+    if (state.drawable.current) { if (state.drawable.enabled) draw.move(state, input); }
+    else if (!state.viewOnly) drag.move(state, input);
+  };
+  const onEnd = (event: Event) => {
+    if (!alive || !matchesInput(event)) return;
+    const input = event as MouchEvent;
+    if (state.drawable.current) { if (state.drawable.enabled) draw.end(state); }
+    else if (!state.viewOnly) drag.end(state, input);
+    clearActiveInput();
+  };
+  const onScroll = () => state.dom.bounds.clear();
+  // This mirrors Chessground's document binding, with session routing added.
+  // Coordinate refresh is retained for browsers without ResizeObserver.
+  const needsResizeEvent = !("ResizeObserver" in window);
+  if (needsResizeEvent) document.body.addEventListener("chessground.resize", resize);
   document.addEventListener("mouseup", onRelease, true);
   document.addEventListener("touchend", onRelease, true);
   document.addEventListener("touchcancel", onTouchCancel, true);
-  const unbindInput = bindDocument(state, resize);
+  document.addEventListener("mousemove", onMove);
+  document.addEventListener("touchmove", onMove);
+  document.addEventListener("mouseup", onEnd);
+  document.addEventListener("touchend", onEnd);
+  document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+  window.addEventListener("resize", onScroll, { passive: true });
   unbindDocument = () => {
+    if (needsResizeEvent) document.body.removeEventListener("chessground.resize", resize);
     document.removeEventListener("mouseup", onRelease, true);
     document.removeEventListener("touchend", onRelease, true);
     document.removeEventListener("touchcancel", onTouchCancel, true);
-    activeTouchId = undefined;
-    unbindInput();
+    document.removeEventListener("mousemove", onMove);
+    document.removeEventListener("touchmove", onMove);
+    document.removeEventListener("mouseup", onEnd);
+    document.removeEventListener("touchend", onEnd);
+    document.removeEventListener("scroll", onScroll, true);
+    window.removeEventListener("resize", onScroll);
+    clearActiveInput();
   };
   observer?.observe(element);
   const api = start(state, redrawAll);
@@ -241,7 +281,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
       state.dom.elements.custom, state.dom.elements.customBelow]) layer?.querySelector("g")?.replaceChildren();
   };
   return { set: api.set,
-    cancelMove: () => { activeTouchId = undefined; api.cancelMove(); },
+    cancelMove: () => { clearActiveInput(); api.cancelMove(); },
     redrawAll: api.redrawAll,
     setInputPolicy(next, invalidated) {
       policy = next;
@@ -268,7 +308,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
         } },
       };
     },
-    cancelDrawing: () => { activeTouchId = undefined; if (alive) draw.cancel(state); },
+    cancelDrawing: () => { clearActiveInput(); if (alive) draw.cancel(state); },
     setAnimation: animation => {
       if (!alive) return;
       if (!animation.enabled) state.animation.current = undefined;

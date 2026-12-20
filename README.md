@@ -26,4 +26,5 @@ and detached input snapshots. The renderer never reads controller lifecycle or
 private state. Replacing a position, locking, or disposing the board fences old
 move and drawing callbacks; changing a callback alone updates the handler without
 restarting the held position. A matching touch cancellation abandons any held
-piece or drawing and cannot complete it on a later release.
+piece or drawing and cannot complete it on a later release. Document movement
+and release events affect only the input session that started on that board.
