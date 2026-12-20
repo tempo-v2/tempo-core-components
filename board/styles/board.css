@@ -1,11 +1,6 @@
 @import "./chessground.base.css";
 @import "./chessground.cburnett.css";
 
-/* Outline each rendered arrow, including its arrowhead marker. */
-.tempo-board .cg-shapes g line {
-  filter: drop-shadow(1px 0 0 #000) drop-shadow(-1px 0 0 #000)
-    drop-shadow(0 1px 0 #000) drop-shadow(0 -1px 0 #000);
-}
 .tempo-board { width: 100%; min-width: 0; }
 .tempo-board:focus-visible { outline: 3px solid #5074b8; outline-offset: 4px; }
 .tempo-board-keyboard-square {

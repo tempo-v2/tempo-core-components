@@ -18,9 +18,12 @@ import type { MouchEvent } from "@lichess-org/chessground/types";
 import type { BoardProps, Square } from "./types.js";
 import { reportRejectedSelection } from "./position.js";
 
+let nextOutlineId = 0;
+
 export function createRenderer(element: HTMLElement, config: Config,
   reportRejectedMove: (from: Square, to: Square) => void,
   lockedDrawingBrush: () => BoardProps["lockedDrawingBrush"]): Api {
+  const outlineId = `tempo-arrow-outline-${++nextOutlineId}`;
   const state = defaults() as State;
   configure(state, config);
   let alive = true;
@@ -44,6 +47,29 @@ export function createRenderer(element: HTMLElement, config: Config,
     frame = undefined;
     unbindBoard();
     const elements = renderWrap(element, state);
+    // One filter per mounted Board: expand the source alpha by a small amount
+    // in board coordinates, then paint black behind the original line and
+    // marker. A unique id keeps independently mounted boards isolated.
+    for (const [svg, suffix] of [[elements.shapes, "above"], [elements.shapesBelow, "below"]] as const) {
+      const defs = svg?.querySelector("defs");
+      if (!defs) continue;
+      const ns = "http://www.w3.org/2000/svg";
+      const make = (name: string, attrs: Record<string, string>) => {
+        const node = document.createElementNS(ns, name);
+        for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+        return node;
+      };
+      const filter = make("filter", { id: `${outlineId}-${suffix}`, filterUnits: "userSpaceOnUse", primitiveUnits: "userSpaceOnUse",
+        x: "-5", y: "-5", width: "10", height: "10" });
+      filter.appendChild(make("feMorphology", { in: "SourceAlpha", operator: "dilate", radius: ".02", result: "spread" }));
+      filter.appendChild(make("feFlood", { "flood-color": "black", result: "black" }));
+      filter.appendChild(make("feComposite", { in: "black", in2: "spread", operator: "in", result: "outline" }));
+      const merge = make("feMerge", {});
+      merge.appendChild(make("feMergeNode", { in: "outline" }));
+      merge.appendChild(make("feMergeNode", { in: "SourceGraphic" }));
+      filter.appendChild(merge);
+      defs.appendChild(filter);
+    }
     // Permissions may start disabled. Ghost structure must still exist before
     // later set() calls enable dragging, including after orientation changes.
     if (!elements.ghost) {
@@ -57,6 +83,14 @@ export function createRenderer(element: HTMLElement, config: Config,
       if (elements.autoPieces) renderAutoPieces(state, elements.autoPieces);
       if (!skipSvg && elements.shapes) {
         renderSvg(state, elements);
+        for (const [layer, suffix] of [[elements.shapes, "above"], [elements.shapesBelow, "below"]] as const) {
+          // Highlighted arrows contain a separate blurred glow; outline only
+          // the actual line, not the glow or circles.
+          for (const line of layer?.querySelectorAll("g line") ?? []) {
+            if (line.parentElement?.getAttribute("filter") === "url(#cg-filter-blur)") continue;
+            line.setAttribute("filter", `url(#${outlineId}-${suffix})`);
+          }
+        }
         // Encoding changes the renderer's string length. Use the literal length
         // for the pinned label's typography while retaining its geometry.
         for (const text of element.querySelectorAll(".cg-custom-svgs text, .cg-custom-below text")) {
