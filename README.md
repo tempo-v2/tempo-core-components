@@ -25,4 +25,5 @@ current input policy and handlers as values and uses addressed renderer commands
 and detached input snapshots. The renderer never reads controller lifecycle or
 private state. Replacing a position, locking, or disposing the board fences old
 move and drawing callbacks; changing a callback alone updates the handler without
-restarting the held position.
+restarting the held position. A matching touch cancellation abandons any held
+piece or drawing and cannot complete it on a later release.

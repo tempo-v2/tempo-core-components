@@ -55,6 +55,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   let alive = true;
   let policy: InputPolicy | undefined;
   let eventGeneration = 0;
+  let activeTouchId: number | undefined;
   const reportRejectedMove = (from: Square, to: Square) => {
     const current = policy;
     if (alive && current?.canInteract && current.mode === "legal")
@@ -149,6 +150,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     const onStart = (event: Event) => {
       if (!alive || state.dom.elements !== elements) return;
       const input = event as MouchEvent;
+      activeTouchId = undefined;
       const brush = lockedDrawingBrush();
       if (brush && !isRightButton(input)) return;
       if (state.draggable.current) drag.cancel(state);
@@ -170,6 +172,10 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
         }
         drag.start(state, input);
       }
+      // Remember only a touch that actually began a drawing or piece drag.
+      // A cancellation for another finger or board must not cancel this input.
+      if (input.touches?.length === 1 && (state.draggable.current || state.drawable.current))
+        activeTouchId = input.touches[0].identifier;
     };
     const onContextMenu = (event: Event) => { if (alive) event.preventDefault(); };
     elements.board.addEventListener("contextmenu", onContextMenu);
@@ -185,6 +191,9 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   // Observe the held piece before Chessground clears it on release.
   const onRelease = (event: Event) => {
     const input = event as MouchEvent;
+    if (event.type === "touchend" && activeTouchId !== undefined &&
+        Array.from(input.changedTouches ?? []).some(touch => touch.identifier === activeTouchId))
+      activeTouchId = undefined;
     const drawing = currentDrawing();
     if (alive && drawing && lockedDrawingBrush()) {
       const pos = eventPosition(input);
@@ -203,12 +212,23 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     if (to && to !== "a0" && current.orig !== "a0" && to !== current.orig &&
         !canMove(state, current.orig, to)) reportRejectedMove(current.orig, to);
   };
+  const onTouchCancel = (event: Event) => {
+    const input = event as MouchEvent;
+    if (!alive || activeTouchId === undefined ||
+        !Array.from(input.changedTouches ?? []).some(touch => touch.identifier === activeTouchId)) return;
+    activeTouchId = undefined;
+    drag.cancel(state);
+    draw.cancel(state);
+  };
   document.addEventListener("mouseup", onRelease, true);
   document.addEventListener("touchend", onRelease, true);
+  document.addEventListener("touchcancel", onTouchCancel, true);
   const unbindInput = bindDocument(state, resize);
   unbindDocument = () => {
     document.removeEventListener("mouseup", onRelease, true);
     document.removeEventListener("touchend", onRelease, true);
+    document.removeEventListener("touchcancel", onTouchCancel, true);
+    activeTouchId = undefined;
     unbindInput();
   };
   observer?.observe(element);
@@ -220,7 +240,9 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     for (const layer of [state.dom.elements.shapes, state.dom.elements.shapesBelow,
       state.dom.elements.custom, state.dom.elements.customBelow]) layer?.querySelector("g")?.replaceChildren();
   };
-  return { set: api.set, cancelMove: api.cancelMove, redrawAll: api.redrawAll,
+  return { set: api.set,
+    cancelMove: () => { activeTouchId = undefined; api.cancelMove(); },
+    redrawAll: api.redrawAll,
     setInputPolicy(next, invalidated) {
       policy = next;
       if (!invalidated) return undefined;
@@ -246,7 +268,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
         } },
       };
     },
-    cancelDrawing: () => { if (alive) draw.cancel(state); },
+    cancelDrawing: () => { activeTouchId = undefined; if (alive) draw.cancel(state); },
     setAnimation: animation => {
       if (!alive) return;
       if (!animation.enabled) state.animation.current = undefined;
