@@ -146,8 +146,8 @@ export class BoardController {
         config.movable = { showDests: next.showDestinations !== false };
     }
     if (modeChanged) this.clearInputBounds();
-    const edges = next.coordinates === "edges";
-    const coordinatesChanged = edges !== (previous?.coordinates === "edges");
+    const edges = next.coordinates === "edges" || next.coordinates === "inset";
+    const coordinatesChanged = edges !== (previous?.coordinates === "edges" || previous?.coordinates === "inset");
     if (coordinatesChanged) {
       config.coordinatesOnSquares = !edges;
       config.ranksPosition = edges ? "left" : "right";
@@ -181,7 +181,7 @@ export class BoardController {
   }
 
   initialConfiguration(props: BoardProps): Config {
-    const edges = props.coordinates === "edges";
+    const edges = props.coordinates === "edges" || props.coordinates === "inset";
     return { viewOnly: false, disableContextMenu: true, coordinates: true,
       fen: props.fen, orientation: props.orientation, turnColor: props.turn, check: props.check,
       lastMove: props.lastMove ? [...props.lastMove] : undefined,

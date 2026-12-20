@@ -1,6 +1,12 @@
 @import "./chessground.base.css";
 @import "./chessground.cburnett.css";
 
+/* Chessground's SVG uses an eight-unit viewBox. Keep this edge close to one
+   screen pixel on a typical board, including the arrowhead marker. */
+.tempo-board .cg-shapes g line {
+  filter: drop-shadow(.0125px 0 0 #000) drop-shadow(-.0125px 0 0 #000)
+    drop-shadow(0 .0125px 0 #000) drop-shadow(0 -.0125px 0 #000);
+}
 .tempo-board { width: 100%; min-width: 0; }
 .tempo-board:focus-visible { outline: 3px solid #5074b8; outline-offset: 4px; }
 .tempo-board-keyboard-square {
@@ -20,7 +26,7 @@
   white-space: nowrap;
 }
 .tempo-board-surface-overlay { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
-.tempo-board-surface { position: relative; --tempo-light: #f0d9b5; --tempo-dark: #b58863; }
+.tempo-board-surface { position: relative; --tempo-light: var(--tempo-board-light, #f0d9b5); --tempo-dark: var(--tempo-board-dark, #b58863); }
 .tempo-board-resize-handle {
   position: absolute;
   z-index: 12;
@@ -82,6 +88,42 @@
   place-items: center;
   flex: 1 1 0;
   transform: none;
+}
+/* Edge coordinates are owned by the board, including the renderer's labels. */
+.tempo-board .tempo-coordinates-inset { container-type: inline-size; }
+.tempo-board .tempo-coordinates-inset coords {
+  color: #fff;
+  opacity: 1;
+  z-index: 5;
+  font-size: min(.65rem, 6cqw);
+  line-height: 1;
+  text-shadow: 0 0 2px #000, 0 1px 2px #000, 1px 0 1px #000, -1px 0 1px #000;
+}
+.tempo-board .tempo-coordinates-inset coords.ranks.left {
+  left: 0;
+  top: 0;
+  width: 12.5%;
+  align-items: stretch;
+}
+.tempo-board .tempo-coordinates-inset coords.files {
+  left: 0;
+  bottom: 0;
+  height: 12.5%;
+}
+.tempo-board .tempo-coordinates-inset coords coord {
+  display: grid;
+  flex: 1 1 0;
+  transform: none;
+}
+.tempo-board .tempo-coordinates-inset coords.ranks coord {
+  place-items: start;
+  min-height: 0;
+  padding: min(2px, .8cqw) min(3px, 1.25cqw) 0;
+}
+.tempo-board .tempo-coordinates-inset coords.files coord {
+  place-items: end;
+  min-width: 0;
+  padding: 0 min(3px, 1.25cqw) min(2px, .8cqw);
 }
 .tempo-board .tempo-pieces-merida piece.pawn.white { background-image: url("../assets/merida/wP.svg"); }
 .tempo-board .tempo-pieces-merida piece.knight.white { background-image: url("../assets/merida/wN.svg"); }

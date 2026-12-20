@@ -66,7 +66,8 @@ export interface BoardProps extends PositionIdentity {
   readonly lockedDrawingBrush?: "green" | "red" | "blue" | "yellow";
   readonly theme?: BoardTheme;
   readonly pieceSet?: PieceSet;
-  readonly coordinates?: "squares" | "edges";
+  /** "inset" places edge coordinates inside the board. */
+  readonly coordinates?: "squares" | "edges" | "inset";
   readonly lastMove?: readonly [Square, Square];
   readonly shapes?: readonly BoardShape[];
   /** Read-only content sharing the measured, oriented board surface. */

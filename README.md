@@ -13,3 +13,8 @@ Mount one `Toast` for brief confirmations. Pass `notification={null}` when idle 
 Build with `npm install` then `npm run build`. The Board is extracted from Tempo `packages/board-ui` at `48769570a41011d5d01b47cf5e1c6e74c7aeec40`. Its GPL license, third-party notices and piece assets remain in `board/`; this package is GPL-3.0-or-later. It bundles Chessground, subject to those notices. Controls use the semantics of Tempo's BaseButton and presentation conventions from legacy main `366cc346976570cb7ab7de518957d2cd9eee46e1`.
 
 The build copies the pinned Chessground dependency's corresponding source and license into `dist/corresponding-sources` because the public JavaScript bundles that dependency. Board and Core sources and the build inputs are also included in the package.
+
+Board consumers can set the CSS custom properties `--tempo-board-light` and
+`--tempo-board-dark` on the Board root to customize the brown board colors.
+Arrow outlines and coordinate rendering are owned by the Board. Use
+`coordinates="inset"` for edge labels inside the board.
