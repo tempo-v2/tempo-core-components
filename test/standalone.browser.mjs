@@ -212,9 +212,16 @@ async function checkArrowPixels(page) {
       assert.ok(difference > 15, `${orientation} ${move}: visible arrowhead outside shaft (${difference})`);
   }
   const outlines = await page.locator(".tempo-board .cg-shapes g path[filter]").evaluateAll(paths =>
-    paths.map(path => path.getAttribute("filter")));
+    paths.map(path => {
+      const reference = path.getAttribute("filter");
+      const filter = path.closest("svg").querySelector("filter[id='" + reference?.slice(5, -1) + "']");
+      return { reference, radius: filter?.querySelector("feMorphology")?.getAttribute("radius"),
+        color: filter?.querySelector("feFlood")?.getAttribute("flood-color") };
+    }));
   assert.equal(outlines.length, 10);
-  assert.equal(new Set(outlines).size, 2, "each board has its own arrow filter");
+  assert.equal(new Set(outlines.map(outline => outline.reference)).size, 2, "each board has its own arrow filter");
+  assert.ok(outlines.every(outline => outline.radius === ".02" && outline.color === "black"),
+    "each mounted arrow resolves its board-local black outline");
   assert.equal(await page.locator(".tempo-board svg g circle[filter]").count(), 0);
 }
 
