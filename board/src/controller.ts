@@ -4,12 +4,16 @@ import type { DrawShape } from "@lichess-org/chessground/draw";
 import type { BoardDiagnosticEvent, BoardHandle, BoardInputSnapshot, BoardProps, BoardShape, Square } from "./types.js";
 import { copyDestinations, copyShapes, rendererShapes, sameDestinations, sameShapes } from "./position.js";
 
+import { boardArrowColors } from "./palette.js";
+
 const brushes = {
-  green: { key: "g", color: "#4f8a59", opacity: 0.88, lineWidth: 10 },
-  red: { key: "r", color: "#b45f50", opacity: 0.88, lineWidth: 10 },
-  blue: { key: "b", color: "#4e7ca8", opacity: 0.88, lineWidth: 10 },
-  yellow: { key: "y", color: "#d0a83f", opacity: 0.92, lineWidth: 11 },
-  maia: { key: "m", color: "#8a62a5", opacity: 0.9, lineWidth: 10 },
+  green: { key: "g", color: boardArrowColors.green, opacity: 0.88, lineWidth: 10 },
+  red: { key: "r", color: boardArrowColors.red, opacity: 0.88, lineWidth: 10 },
+  blue: { key: "b", color: boardArrowColors.blue, opacity: 0.88, lineWidth: 10 },
+  yellow: { key: "y", color: boardArrowColors.yellow, opacity: 0.92, lineWidth: 11 },
+  maia: { key: "m", color: boardArrowColors.maia, opacity: 0.9, lineWidth: 10 },
+  teal: { key: "t", color: boardArrowColors.teal, opacity: 0.9, lineWidth: 10 },
+  slate: { key: "s", color: boardArrowColors.slate, opacity: 0.9, lineWidth: 10 },
 };
 
 /** Internal adapter. A fresh instance owns each mounted Chessground lifecycle. */

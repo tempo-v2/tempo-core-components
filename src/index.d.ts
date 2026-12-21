@@ -48,3 +48,4 @@ export const Toast: React.ComponentType<{
   notification: ToastNotification | null;
   onDismiss: (id: ToastNotification["id"]) => void;
 }>;
+export const boardArrowColors: Readonly<Record<NonNullable<import("./board-types.js").BoardShape["brush"]>, string>>;

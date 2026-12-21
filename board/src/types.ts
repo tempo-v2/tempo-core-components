@@ -16,7 +16,7 @@ export interface PositionIdentity {
 export interface BoardShape {
   readonly orig: Square;
   readonly dest?: Square;
-  readonly brush?: "green" | "red" | "blue" | "yellow" | "maia";
+  readonly brush?: "green" | "red" | "blue" | "yellow" | "maia" | "teal" | "slate";
   readonly modifiers?: { readonly lineWidth?: number; readonly hilite?: string };
   readonly piece?: { readonly role: PieceRole; readonly color: BoardColor; readonly scale?: number };
   readonly label?: { readonly text: string; readonly fill?: string };
