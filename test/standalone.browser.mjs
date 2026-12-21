@@ -266,6 +266,18 @@ export async function checkPackedConsumer(t) {
           { orig: "b6", dest: "b4", brush: "green" }, { orig: "g1", dest: "f3", brush: "green" },
           { orig: "a1", dest: "c1", brush: "green" }, { orig: "d4", brush: "red" }]} />)}
     </>));
+    globalThis.renderPaletteBoard = (orientation, dark) => {
+      document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      document.documentElement.style.setProperty("--tempo-board-light", dark ? "#c0a58a" : "#f0d9b5");
+      document.documentElement.style.setProperty("--tempo-board-dark", dark ? "#916b53" : "#b58863");
+      flushSync(() => root.render(<Board ariaLabel="Palette board" maxSize={320}
+        mode="free" orientation={orientation} turn="white"
+        positionIdentity="palette" positionRevision={0}
+        fen="4k3/8/8/8/8/8/8/4K3 w - - 0 1"
+        shapes={["red", "green", "yellow", "blue", "maia", "teal", "slate"].map((brush, index) =>
+          ({ orig: "abcdefg"[index] + "2", dest: "abcdefg"[index] + "5", brush,
+            modifiers: { lineWidth: 20 - index * 2 } }))} />));
+    };
     globalThis.renderChordBoards = () => {
       globalThis.chordEvents = [];
       flushSync(() => root.render(<>
@@ -326,6 +338,17 @@ export async function checkPackedConsumer(t) {
       Array(8).fill("none"), `inset rank transforms (${orientation})`);
   }
   await checkArrowPixels(page);
+  for (const dark of [false, true]) {
+    for (const orientation of ["white", "black"]) {
+      await page.evaluate(([orientation, dark]) => globalThis.renderPaletteBoard(orientation, dark), [orientation, dark]);
+      const paths = page.locator(".cg-shapes g path[filter]");
+      await paths.first().waitFor();
+      assert.deepEqual(await paths.evaluateAll(nodes => nodes.map(node => node.getAttribute("fill"))),
+        ["#b45f50", "#4f8a59", "#d0a83f", "#4e7ca8", "#8a62a5", "#087f83", "#606874"]);
+      assert.equal(await paths.count(), 7);
+      await page.locator("cg-board").screenshot();
+    }
+  }
   await page.evaluate(() => globalThis.renderChordBoards());
   const chordBoards = page.locator("cg-board");
   const chordPosition = async (index, rank) => {
