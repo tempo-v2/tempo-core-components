@@ -1,9 +1,8 @@
-import type { Api } from "@lichess-org/chessground/api";
+import type { BoardRendererApi } from "./renderer.js";
 import type { Config } from "@lichess-org/chessground/config";
 import type { DrawShape } from "@lichess-org/chessground/draw";
-import { cancel as cancelDrawing } from "@lichess-org/chessground/draw";
 import type { BoardDiagnosticEvent, BoardHandle, BoardInputSnapshot, BoardProps, BoardShape, Square } from "./types.js";
-import { copyDestinations, copyShapes, drawingShapes, rendererShapes, reportRejectedSelection, sameDestinations, sameShapes } from "./position.js";
+import { copyDestinations, copyShapes, rendererShapes, sameDestinations, sameShapes } from "./position.js";
 
 const brushes = {
   green: { key: "g", color: "#4f8a59", opacity: 0.88, lineWidth: 10 },
@@ -13,20 +12,17 @@ const brushes = {
   maia: { key: "m", color: "#8a62a5", opacity: 0.9, lineWidth: 10 },
 };
 
-function isSquare(value: string): value is Square { return /^[a-h][1-8]$/.test(value); }
-
 /** Internal adapter. A fresh instance owns each mounted Chessground lifecycle. */
 export class BoardController {
-  private api?: Api;
+  private api?: BoardRendererApi;
   private props?: BoardProps;
-  private generation = 0;
   private active = true;
   private autoShapes: BoardShape[] = [];
   private drawnShapes: BoardShape[] = [];
   private readonly reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
   private stopWatchingMotion?: () => void;
 
-  attach(api: Api): void {
+  attach(api: BoardRendererApi): void {
     this.api = api;
     const motion = this.reducedMotion;
     if (!motion) return;
@@ -46,17 +42,9 @@ export class BoardController {
   private updateAnimation = (): void => {
     if (!this.api) return;
     const animation = this.pieceAnimation(this.props?.animationDurationMs);
-    if (!animation.enabled) this.api.state.animation.current = undefined;
-    this.api.set({ animation });
+    this.api.setAnimation(animation);
   };
 
-
-  reportRejectedMove = (from: Square, to: Square): void => {
-    const props = this.props;
-    if (props?.mode !== "legal" || !this.canInteract()) return;
-    props.onRejectedMove?.({ from, to, positionIdentity: props.positionIdentity,
-      positionRevision: props.positionRevision });
-  };
 
   private canInteract(): boolean {
     return this.active && Boolean(this.props) && !this.props?.locked && !this.props?.readOnly;
@@ -65,35 +53,6 @@ export class BoardController {
   private canDraw(): boolean {
     return this.active && Boolean(this.props) && this.props?.drawingEnabled !== false &&
       (this.canInteract() || Boolean(this.props?.drawingWhileLocked));
-  }
-
-  lockedDrawingBrush = (): BoardProps["lockedDrawingBrush"] =>
-    this.canDraw() && !this.canInteract() ? this.props?.lockedDrawingBrush : undefined;
-
-  private events(): Config {
-    const generation = this.generation;
-    const current = () => generation === this.generation && this.canInteract() ? this.props : undefined;
-    return {
-      movable: { events: { after: (from, to) => {
-        const props = current();
-        if (!props || props.mode === "select" || !isSquare(from) || !isSquare(to)) return;
-        const event = { from, to, positionIdentity: props.positionIdentity, positionRevision: props.positionRevision };
-        if (props.mode === "free") props.onFreeMove?.(event);
-        else props.onMove?.(event);
-      } } },
-      events: { select: square => {
-        const props = current();
-        if (props && props.mode !== "legal" && isSquare(square)) props.onSelect?.({ square,
-          positionIdentity: props.positionIdentity, positionRevision: props.positionRevision });
-      } },
-      drawable: { onChange: (shapes: DrawShape[]) => {
-        const props = generation === this.generation && this.canDraw() ? this.props : undefined;
-        if (props) props.onDrawingChange?.({
-          shapes: drawingShapes(shapes as BoardShape[]), positionIdentity: props.positionIdentity,
-          positionRevision: props.positionRevision,
-        });
-      } },
-    };
   }
 
   update(next: BoardProps, forceReset = false): void {
@@ -118,20 +77,27 @@ export class BoardController {
     if (previous && previous.animationDurationMs !== next.animationDurationMs)
       this.updateAnimation();
     const config: Config = {};
+    const canInteract = this.canInteract();
+    const canDraw = this.canDraw();
+    const eventConfig = this.api.setInputPolicy({
+      identity: next.positionIdentity, revision: next.positionRevision, mode: next.mode,
+      canInteract, canDraw, lockedBrush: canDraw && !canInteract ? next.lockedDrawingBrush : undefined,
+      onMove: next.onMove, onFreeMove: next.onFreeMove, onRejectedMove: next.onRejectedMove,
+      onSelect: next.onSelect, onDrawingChange: next.onDrawingChange,
+    }, invalidated);
     if (invalidated) {
-      this.generation += 1;
       this.api.cancelMove();
       this.diagnostic("cancel-move");
       // cancelMove only cancels piece input in Chessground 10.1.1. A held drawing
       // otherwise finishes through the replacement onChange handler.
-      cancelDrawing(this.api.state);
+      this.api.cancelDrawing();
       // Chessground moves pieces before its delayed callback; cancellation alone cannot restore them.
       if (forceReset || positionChanged || !retaining) {
         Object.assign(config, { fen: next.fen, orientation: next.orientation, turnColor: next.turn,
           check: next.check, lastMove: next.lastMove ? [...next.lastMove] : undefined });
       }
       const enabled = this.canInteract();
-      Object.assign(config, this.events());
+      Object.assign(config, eventConfig);
       config.movable = { ...config.movable, free: next.mode === "free",
         color: !enabled || next.mode === "select" ? undefined : next.mode === "free" ? "both" : next.turn,
         dests: copyDestinations(next.destinations), showDests: next.showDestinations !== false };
@@ -146,20 +112,15 @@ export class BoardController {
         config.movable = { showDests: next.showDestinations !== false };
     }
     if (modeChanged) this.clearInputBounds();
-    const edges = next.coordinates === "edges";
-    const coordinatesChanged = edges !== (previous?.coordinates === "edges");
+    const edges = next.coordinates === "edges" || next.coordinates === "inset";
+    const coordinatesChanged = edges !== (previous?.coordinates === "edges" || previous?.coordinates === "inset");
     if (coordinatesChanged) {
       config.coordinatesOnSquares = !edges;
       config.ranksPosition = edges ? "left" : "right";
     }
     if (Object.keys(config).length) {
       if (config.fen && wasRetaining && previous?.fen === next.fen) {
-        const animation = this.api.state.animation;
-        const enabled = animation.enabled;
-        animation.current = undefined;
-        animation.enabled = false;
-        this.api.set(config);
-        animation.enabled = enabled;
+        this.api.setWithoutAnimation(config);
       } else {
         this.api.set(config);
       }
@@ -181,7 +142,7 @@ export class BoardController {
   }
 
   initialConfiguration(props: BoardProps): Config {
-    const edges = props.coordinates === "edges";
+    const edges = props.coordinates === "edges" || props.coordinates === "inset";
     return { viewOnly: false, disableContextMenu: true, coordinates: true,
       fen: props.fen, orientation: props.orientation, turnColor: props.turn, check: props.check,
       lastMove: props.lastMove ? [...props.lastMove] : undefined,
@@ -194,16 +155,7 @@ export class BoardController {
   }
 
   readInputSnapshot(): BoardInputSnapshot | null {
-    if (!this.active || !this.api) return null;
-    const state = this.api.state, drag = state.draggable.current;
-    if (!drag || !isSquare(drag.orig)) return null;
-    const bounds = state.dom.bounds();
-    const element = typeof drag.element === "function" ? undefined : drag.element;
-    const match = element?.style.transform.match(/^translate\(\s*(-?[\d.]+)px,\s*(-?[\d.]+)px\s*\)$/);
-    return { started: drag.started, origin: drag.orig, originalPointer: [drag.origPos[0], drag.origPos[1]],
-      orientation: state.orientation, bounds: { left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height },
-      animation: { enabled: state.animation.enabled, durationMs: state.animation.duration },
-      piecePosition: match ? [Number(match[1]), Number(match[2])] : null };
+    return this.active ? this.api?.inputSnapshot() ?? null : null;
   }
   private diagnostic(kind: BoardDiagnosticEvent["kind"], changed: readonly string[] = []): void {
     if (!this.active || !this.props) return;
@@ -213,34 +165,19 @@ export class BoardController {
   geometryChanged(): void { this.diagnostic("redraw"); }
   clearInput(): void { if (this.props) this.update(this.props, true); }
   previewPromotion: BoardHandle["previewPromotion"] = (square, role) => {
-    const state = this.api?.state;
-    if (!state || state.lastMove?.[1] !== square) return;
-    const piece = state.pieces.get(square);
-    if (piece?.role === "pawn") {
-      state.pieces.set(square, { ...piece, role });
-      state.dom.redraw();
-    }
+    this.api?.previewPromotion(square, role);
   };
-  clearInputBounds(): void { this.api?.state.dom.bounds.clear(); }
-  describeSquare(square: Square): string {
-    const piece = this.api?.state.pieces.get(square);
-    return piece ? `${square}, ${piece.color} ${piece.role}` : `${square}, empty`;
-  }
-  selectSquare(square: Square | null): void {
-    if (!this.canInteract() || !this.api) return;
-    const state = this.api.state;
-    reportRejectedSelection(state, square ?? undefined, this.reportRejectedMove);
-    this.api.selectSquare(square);
-  }
+  clearInputBounds(): void { this.api?.clearInputBounds(); }
+  describeSquare(square: Square): string { return this.api?.describeSquare(square) ?? `${square}, empty`; }
+  selectSquare(square: Square | null): void { this.api?.selectInputSquare(square); }
   destroy(): void {
     if (!this.active) return;
     this.active = false;
     this.stopWatchingMotion?.();
     this.stopWatchingMotion = undefined;
-    this.generation += 1;
     if (this.api) {
       this.api.cancelMove();
-      cancelDrawing(this.api.state);
+      this.api.cancelDrawing();
     }
     this.api?.destroy();
     this.api = undefined;

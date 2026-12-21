@@ -9,21 +9,63 @@ import { renderWrap } from "@lichess-org/chessground/wrap";
 import { render, renderResized, updateBounds } from "@lichess-org/chessground/render";
 import { render as renderAutoPieces, renderResized as resizeAutoPieces } from "@lichess-org/chessground/autoPieces";
 import { renderSvg } from "@lichess-org/chessground/svg";
-import { bindDocument } from "@lichess-org/chessground/events";
-import { canMove, getKeyAtDomPos, whitePov } from "@lichess-org/chessground/board";
+import { canMove, getKeyAtDomPos, getSnappedKeyAtDomPos, whitePov } from "@lichess-org/chessground/board";
 import * as drag from "@lichess-org/chessground/drag";
 import * as draw from "@lichess-org/chessground/draw";
 import { eventPosition, memo, isRightButton, createEl, setVisible } from "@lichess-org/chessground/util";
 import type { MouchEvent } from "@lichess-org/chessground/types";
-import type { BoardProps, Square } from "./types.js";
-import { reportRejectedSelection } from "./position.js";
+import type { BoardInputSnapshot, BoardMode, BoardProps, BoardShape, Square } from "./types.js";
+import type { DrawShape } from "@lichess-org/chessground/draw";
+import { drawingShapes, reportRejectedSelection } from "./position.js";
 
-export function createRenderer(element: HTMLElement, config: Config,
-  reportRejectedMove: (from: Square, to: Square) => void,
-  lockedDrawingBrush: () => BoardProps["lockedDrawingBrush"]): Api {
+// Values and outward event handlers only; this adapter never reads Controller state.
+export interface InputPolicy {
+  readonly identity: string;
+  readonly revision: number;
+  readonly mode: BoardMode;
+  readonly canInteract: boolean;
+  readonly canDraw: boolean;
+  readonly lockedBrush: BoardProps["lockedDrawingBrush"];
+  readonly onMove: BoardProps["onMove"];
+  readonly onFreeMove: BoardProps["onFreeMove"];
+  readonly onRejectedMove: BoardProps["onRejectedMove"];
+  readonly onSelect: BoardProps["onSelect"];
+  readonly onDrawingChange: BoardProps["onDrawingChange"];
+}
+export type BoardRendererApi = Pick<Api, "set" | "cancelMove" | "redrawAll" | "setShapes" | "setAutoShapes" | "destroy"> & {
+  setInputPolicy(policy: InputPolicy, invalidated: boolean): Config | undefined;
+  cancelDrawing(): void;
+  setAnimation(animation: NonNullable<Config["animation"]>): void;
+  setWithoutAnimation(config: Config): void;
+  inputSnapshot(): BoardInputSnapshot | null;
+  previewPromotion: (square: Square, role: "queen" | "rook" | "bishop" | "knight") => void;
+  clearInputBounds(): void;
+  describeSquare(square: Square): string;
+  selectInputSquare(square: Square | null): void;
+};
+const isSquare = (value: string): value is Square => /^[a-h][1-8]$/.test(value);
+
+let nextOutlineId = 0;
+
+export function createRenderer(element: HTMLElement, config: Config): BoardRendererApi {
+  const outlineId = `tempo-arrow-outline-${++nextOutlineId}`;
   const state = defaults() as State;
   configure(state, config);
   let alive = true;
+  let policy: InputPolicy | undefined;
+  let eventGeneration = 0;
+  let activeTouchId: number | undefined;
+  let activeInput: "touch" | "mouse" | undefined;
+  let activeMouseButton: number | undefined;
+  let activeMouseStart: Event | undefined;
+  const clearActiveInput = () => { activeTouchId = undefined; activeInput = undefined; activeMouseButton = undefined; activeMouseStart = undefined; };
+  const abandonInput = () => { clearActiveInput(); drag.cancel(state); draw.cancel(state); };
+  const reportRejectedMove = (from: Square, to: Square) => {
+    const current = policy;
+    if (alive && current?.canInteract && current.mode === "legal")
+      current.onRejectedMove?.({ from, to, positionIdentity: current.identity, positionRevision: current.revision });
+  };
+  const lockedDrawingBrush = () => policy?.lockedBrush;
   let frame: number | undefined;
   let unbindBoard = () => {};
   let unbindDocument = () => {};
@@ -44,6 +86,29 @@ export function createRenderer(element: HTMLElement, config: Config,
     frame = undefined;
     unbindBoard();
     const elements = renderWrap(element, state);
+    // One filter per mounted Board: expand the source alpha by a small amount
+    // in board coordinates, then paint black behind the original line and
+    // marker. A unique id keeps independently mounted boards isolated.
+    for (const [svg, suffix] of [[elements.shapes, "above"], [elements.shapesBelow, "below"]] as const) {
+      const defs = svg?.querySelector("defs");
+      if (!defs) continue;
+      const ns = "http://www.w3.org/2000/svg";
+      const make = (name: string, attrs: Record<string, string>) => {
+        const node = document.createElementNS(ns, name);
+        for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+        return node;
+      };
+      const filter = make("filter", { id: `${outlineId}-${suffix}`, filterUnits: "userSpaceOnUse", primitiveUnits: "userSpaceOnUse",
+        x: "-5", y: "-5", width: "10", height: "10" });
+      filter.appendChild(make("feMorphology", { in: "SourceAlpha", operator: "dilate", radius: ".02", result: "spread" }));
+      filter.appendChild(make("feFlood", { "flood-color": "black", result: "black" }));
+      filter.appendChild(make("feComposite", { in: "black", in2: "spread", operator: "in", result: "outline" }));
+      const merge = make("feMerge", {});
+      merge.appendChild(make("feMergeNode", { in: "outline" }));
+      merge.appendChild(make("feMergeNode", { in: "SourceGraphic" }));
+      filter.appendChild(merge);
+      defs.appendChild(filter);
+    }
     // Permissions may start disabled. Ghost structure must still exist before
     // later set() calls enable dragging, including after orientation changes.
     if (!elements.ghost) {
@@ -56,7 +121,17 @@ export function createRenderer(element: HTMLElement, config: Config,
       render(state);
       if (elements.autoPieces) renderAutoPieces(state, elements.autoPieces);
       if (!skipSvg && elements.shapes) {
+        const previousSvgHash = state.drawable.prevSvgHash;
         renderSvg(state, elements);
+        if (state.drawable.prevSvgHash !== previousSvgHash) for (const [layer, suffix] of [[elements.shapes, "above"], [elements.shapesBelow, "below"]] as const) {
+          // Highlighted arrows contain a separate blurred glow; outline only
+          // the actual line, not the glow or circles.
+          for (const line of layer?.querySelectorAll("g line") ?? []) {
+            if (line.parentElement?.getAttribute("filter") === "url(#cg-filter-blur)") continue;
+            const reference = `url(#${outlineId}-${suffix})`;
+            if (line.getAttribute("filter") !== reference) line.setAttribute("filter", reference);
+          }
+        }
         // Encoding changes the renderer's string length. Use the literal length
         // for the pinned label's typography while retaining its geometry.
         for (const text of element.querySelectorAll(".cg-custom-svgs text, .cg-custom-below text")) {
@@ -74,11 +149,21 @@ export function createRenderer(element: HTMLElement, config: Config,
     state.drawable.prevSvgHash = "";
     updateBounds(state);
     redrawNow();
-    // Only package-supported piece/drawing input is bound. The upstream document
-    // binder returns a disposer; its board binder's observer is unowned.
+    // Bind only package-supported piece/drawing input. The package owns its
+    // observer and document listeners so both can be disposed together.
     const onStart = (event: Event) => {
       if (!alive || state.dom.elements !== elements) return;
       const input = event as MouchEvent;
+      // Other buttons and touches cannot retire a held input. A second down
+      // for its own mouse button proves the earlier release was missed.
+      if (activeInput && (state.draggable.current || state.drawable.current)) {
+        if (activeInput === "mouse" && !input.touches && input.button === activeMouseButton) abandonInput();
+        else return;
+      }
+      activeTouchId = undefined;
+      activeInput = undefined;
+      activeMouseButton = undefined;
+      activeMouseStart = undefined;
       const brush = lockedDrawingBrush();
       if (brush && !isRightButton(input)) return;
       if (state.draggable.current) drag.cancel(state);
@@ -100,6 +185,18 @@ export function createRenderer(element: HTMLElement, config: Config,
         }
         drag.start(state, input);
       }
+      // Remember only a touch that actually began a drawing or piece drag.
+      // A cancellation for another finger or board must not cancel this input.
+      if (state.draggable.current || state.drawable.current) {
+        if (input.touches?.length === 1) {
+          activeInput = "touch";
+          activeTouchId = input.touches[0].identifier;
+        } else if (!input.touches) {
+          activeInput = "mouse";
+          activeMouseButton = input.button ?? 0;
+          activeMouseStart = event;
+        }
+      }
     };
     const onContextMenu = (event: Event) => { if (alive) event.preventDefault(); };
     elements.board.addEventListener("contextmenu", onContextMenu);
@@ -112,34 +209,115 @@ export function createRenderer(element: HTMLElement, config: Config,
     };
   };
   redrawAll();
-  // Observe the held piece before Chessground clears it on release.
-  const onRelease = (event: Event) => {
+  // Route document input by the gesture that actually started on this board.
+  // Never stop propagation: independently mounted boards each own a listener.
+  const matchesInput = (event: Event): boolean => {
     const input = event as MouchEvent;
+    if (event.type.startsWith("touch"))
+      return activeInput === "touch" && activeTouchId !== undefined &&
+        Array.from(input.changedTouches ?? []).some(touch => touch.identifier === activeTouchId);
+    return activeInput === "mouse" && (event.type !== "mouseup" || input.button === activeMouseButton);
+  };
+  // Complete the matched gesture here in capture phase. A target listener may
+  // stop propagation, so a later document bubble listener cannot own release.
+  const onRelease = (event: Event) => {
+    if (!alive || !matchesInput(event)) return;
+    // A board can move without a resize or pointer event. Resolve this release
+    // against its current geometry, not the last drag-frame bounds.
+    state.dom.bounds.clear();
+    const input = event as MouchEvent;
+    const changed = event.type === "touchend"
+      ? Array.from(input.changedTouches ?? []).find(touch => touch.identifier === activeTouchId)
+      : undefined;
+    const position: [number, number] | undefined = changed
+      ? [changed.clientX, changed.clientY] : eventPosition(input);
     const drawing = currentDrawing();
-    if (alive && drawing && lockedDrawingBrush()) {
-      const pos = eventPosition(input);
-      drawing.mouseSq = isRightButton(input) && pos
-        ? getKeyAtDomPos(pos, whitePov(state), state.dom.bounds())
-        : undefined;
-      drawing.dest = drawing.mouseSq === drawing.orig ? undefined : drawing.mouseSq;
-      draw.end(state);
+    const current = state.draggable.current;
+    if (drawing && position) {
+      drawing.pos = position;
+      const direct = getKeyAtDomPos(position, whitePov(state), state.dom.bounds());
+      if (!direct) drawing.snapToValidMove = false;
+      const mouseSq = drawing.snapToValidMove
+        ? getSnappedKeyAtDomPos(drawing.orig, position, whitePov(state), state.dom.bounds()) : direct;
+      drawing.mouseSq = mouseSq;
+      drawing.dest = mouseSq !== drawing.orig ? mouseSq : undefined;
+    }
+    if (current && position) {
+      current.pos = position;
+      const dx = position[0] - current.origPos[0], dy = position[1] - current.origPos[1];
+      if (!current.started && dx * dx + dy * dy >= state.draggable.distance ** 2) current.started = true;
+    }
+    const sameTouchTarget = event.type !== "touchend" || !current || current.newPiece || current.originTarget === event.target;
+    const to = current && getKeyAtDomPos(position ?? current.pos, whitePov(state), state.dom.bounds());
+    const rejected = current && sameTouchTarget && current.started && !current.newPiece && !drawing &&
+      state.movable.color === state.turnColor && current.piece.color === state.turnColor &&
+      to && to !== "a0" && current.orig !== "a0" && to !== current.orig && !canMove(state, current.orig, to)
+      ? { from: current.orig, to } : undefined;
+    clearActiveInput();
+    if (rejected) reportRejectedMove(rejected.from, rejected.to);
+    if (!alive) return;
+    if (state.drawable.current) { if (state.drawable.enabled) draw.end(state); }
+    else if (!state.viewOnly) drag.end(state, input);
+  };
+  const onTouchCancel = (event: Event) => {
+    if (!alive || !matchesInput(event)) return;
+    abandonInput();
+  };
+  // Chessground ignores movement with two global touches and would otherwise
+  // release at the last single-touch square. Retire that ambiguous gesture.
+  const onAdditionalTouchStart = (event: Event) => {
+    const input = event as MouchEvent;
+    if (!alive || activeInput !== "touch" || activeTouchId === undefined) return;
+    if (Array.from(input.changedTouches ?? []).some(touch => touch.identifier !== activeTouchId)) abandonInput();
+  };
+  const onBlur = () => { if (alive) abandonInput(); };
+  // A renewed down may land outside this board; fence its old gesture without
+  // stopping the new event or interfering with another button's chord.
+  const onMouseStart = (event: Event) => {
+    const input = event as MouchEvent;
+    if (!alive || activeInput !== "mouse" || input.button !== activeMouseButton || event === activeMouseStart) return;
+    abandonInput();
+  };
+  const onMove = (event: Event) => {
+    if (!alive || !matchesInput(event)) return;
+    const input = event as MouchEvent;
+    // DOM button indexes and `buttons` masks have a different middle/right order.
+    const mask = activeMouseButton === undefined ? undefined : [1, 4, 2, 8, 16][activeMouseButton];
+    if (activeInput === "mouse" && mask !== undefined && typeof input.buttons === "number" && !(input.buttons & mask)) {
+      abandonInput();
       return;
     }
-    const current = state.draggable.current;
-    if (!alive || !current?.started || current.newPiece || state.drawable.current ||
-        state.movable.color !== state.turnColor || current.piece.color !== state.turnColor ||
-        (event.type === "touchend" && current.originTarget !== event.target)) return;
-    const to = getKeyAtDomPos(eventPosition(input) ?? current.pos, whitePov(state), state.dom.bounds());
-    if (to && to !== "a0" && current.orig !== "a0" && to !== current.orig &&
-        !canMove(state, current.orig, to)) reportRejectedMove(current.orig, to);
+    if (state.drawable.current) { if (state.drawable.enabled) draw.move(state, input); }
+    else if (!state.viewOnly) drag.move(state, input);
   };
+  const onScroll = () => state.dom.bounds.clear();
+  // This mirrors Chessground's document binding, with session routing added.
+  // Coordinate refresh is retained for browsers without ResizeObserver.
+  const needsResizeEvent = !("ResizeObserver" in window);
+  if (needsResizeEvent) document.body.addEventListener("chessground.resize", resize);
   document.addEventListener("mouseup", onRelease, true);
   document.addEventListener("touchend", onRelease, true);
-  const unbindInput = bindDocument(state, resize);
+  document.addEventListener("touchcancel", onTouchCancel, true);
+  document.addEventListener("touchstart", onAdditionalTouchStart, true);
+  document.addEventListener("mousedown", onMouseStart, true);
+  window.addEventListener("blur", onBlur);
+  document.addEventListener("mousemove", onMove, true);
+  document.addEventListener("touchmove", onMove, true);
+  document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+  window.addEventListener("resize", onScroll, { passive: true });
   unbindDocument = () => {
+    if (needsResizeEvent) document.body.removeEventListener("chessground.resize", resize);
     document.removeEventListener("mouseup", onRelease, true);
     document.removeEventListener("touchend", onRelease, true);
-    unbindInput();
+    document.removeEventListener("touchcancel", onTouchCancel, true);
+    document.removeEventListener("touchstart", onAdditionalTouchStart, true);
+    document.removeEventListener("mousedown", onMouseStart, true);
+    window.removeEventListener("blur", onBlur);
+    document.removeEventListener("mousemove", onMove, true);
+    document.removeEventListener("touchmove", onMove, true);
+    document.removeEventListener("scroll", onScroll, true);
+    window.removeEventListener("resize", onScroll);
+    clearActiveInput();
   };
   observer?.observe(element);
   const api = start(state, redrawAll);
@@ -150,7 +328,74 @@ export function createRenderer(element: HTMLElement, config: Config,
     for (const layer of [state.dom.elements.shapes, state.dom.elements.shapesBelow,
       state.dom.elements.custom, state.dom.elements.customBelow]) layer?.querySelector("g")?.replaceChildren();
   };
-  return { ...api,
+  return { set: api.set,
+    cancelMove: () => { clearActiveInput(); api.cancelMove(); },
+    redrawAll: api.redrawAll,
+    setInputPolicy(next, invalidated) {
+      policy = next;
+      if (!invalidated) return undefined;
+      const generation = ++eventGeneration;
+      const current = () => alive && eventGeneration === generation ? policy : undefined;
+      return {
+        movable: { events: { after: (from, to) => {
+          const p = current();
+          if (!p?.canInteract || p.mode === "select" || !isSquare(from) || !isSquare(to)) return;
+          const event = { from, to, positionIdentity: p.identity, positionRevision: p.revision };
+          if (p.mode === "free") p.onFreeMove?.(event);
+          else p.onMove?.(event);
+        } } },
+        events: { select: square => {
+          const p = current();
+          if (p?.canInteract && p.mode !== "legal" && isSquare(square))
+            p.onSelect?.({ square, positionIdentity: p.identity, positionRevision: p.revision });
+        } },
+        drawable: { onChange: (shapes: DrawShape[]) => {
+          const p = current();
+          if (p?.canDraw) p.onDrawingChange?.({ shapes: drawingShapes(shapes as BoardShape[]),
+            positionIdentity: p.identity, positionRevision: p.revision });
+        } },
+      };
+    },
+    cancelDrawing: () => { clearActiveInput(); if (alive) draw.cancel(state); },
+    setAnimation: animation => {
+      if (!alive) return;
+      if (!animation.enabled) state.animation.current = undefined;
+      api.set({ animation });
+    },
+    setWithoutAnimation: config => {
+      if (!alive) return;
+      const animation = state.animation;
+      const enabled = animation.enabled;
+      animation.current = undefined;
+      animation.enabled = false;
+      try { api.set(config); } finally { animation.enabled = enabled; }
+    },
+    inputSnapshot: () => {
+      const drag = state.draggable.current;
+      if (!alive || !drag || !isSquare(drag.orig)) return null;
+      const bounds = state.dom.bounds();
+      const element = typeof drag.element === "function" ? undefined : drag.element;
+      const match = element?.style.transform.match(/^translate\(\s*(-?[\d.]+)px,\s*(-?[\d.]+)px\s*\)$/);
+      return { started: drag.started, origin: drag.orig, originalPointer: [drag.origPos[0], drag.origPos[1]],
+        orientation: state.orientation, bounds: { left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height },
+        animation: { enabled: state.animation.enabled, durationMs: state.animation.duration },
+        piecePosition: match ? [Number(match[1]), Number(match[2])] : null };
+    },
+    previewPromotion: (square, role) => {
+      if (!alive || state.lastMove?.[1] !== square) return;
+      const piece = state.pieces.get(square);
+      if (piece?.role === "pawn") { state.pieces.set(square, { ...piece, role }); state.dom.redraw(); }
+    },
+    clearInputBounds: () => { if (alive) state.dom.bounds.clear(); },
+    describeSquare: square => {
+      const piece = alive ? state.pieces.get(square) : undefined;
+      return piece ? `${square}, ${piece.color} ${piece.role}` : `${square}, empty`;
+    },
+    selectInputSquare: square => {
+      if (!alive || !policy?.canInteract) return;
+      reportRejectedSelection(state, square ?? undefined, reportRejectedMove);
+      api.selectSquare(square);
+    },
     setShapes: shapes => { if (alive) { invalidateShapes(); api.setShapes(shapes); } },
     setAutoShapes: shapes => { if (alive) { invalidateShapes(); api.setAutoShapes(shapes); } },
     destroy: () => {
@@ -158,6 +403,8 @@ export function createRenderer(element: HTMLElement, config: Config,
       api.cancelMove();
       draw.cancel(state);
       alive = false;
+      eventGeneration += 1;
+      policy = undefined;
       if (frame !== undefined) cancelAnimationFrame(frame);
       frame = undefined;
       api.destroy();

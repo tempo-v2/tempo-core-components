@@ -197,6 +197,17 @@ export async function checkPackedConsumer(t) {
       positionIdentity="motion" positionRevision={Number(moved)}
       fen={moved ? "4k3/8/8/8/4P3/8/8/4K3 w - - 0 1" : "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"}
     />));
+    globalThis.renderInsetBoard = orientation => flushSync(() => root.render(<Board
+      ariaLabel="Inset board" maxSize={320} mode="free" orientation={orientation} turn="white"
+      coordinates="inset" positionIdentity="inset" positionRevision={0}
+      fen="4k3/8/8/8/8/8/8/4K3 w - - 0 1" />));
+    globalThis.renderOutlinedBoards = () => flushSync(() => root.render(<>
+      {["white", "black"].map(orientation => <Board key={orientation}
+        ariaLabel={orientation + " arrows"} maxSize={240} mode="free" orientation={orientation} turn="white"
+        positionIdentity={orientation} positionRevision={0}
+        fen="4k3/8/8/8/8/8/8/4K3 w - - 0 1"
+        shapes={[{ orig: "e2", dest: "e4", brush: "green" }, { orig: "d4", brush: "red" }]} />)}
+    </>));
     globalThis.unmountMotionBoard = () => root.unmount();
     globalThis.renderMotionBoard(false);
   `);
@@ -228,6 +239,28 @@ export async function checkPackedConsumer(t) {
   page.on("pageerror", error => pageErrors.push(error.message));
   const url = `http://127.0.0.1:${server.address().port}/`;
   await checkMotionPreference(browser, url);
+  // Inset ranks must align to the squares for both orientations. This checks
+  // the computed cascade, including the packaged Chessground stylesheet.
+  await page.goto(new URL("motion.html", url).href);
+  for (const orientation of ["white", "black"]) {
+    await page.evaluate(orientation => globalThis.renderInsetBoard(orientation), orientation);
+    const ranks = page.locator(".tempo-coordinates-inset coords.ranks coord");
+    assert.equal(await ranks.count(), 8);
+    assert.deepEqual(await ranks.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).transform)),
+      Array(8).fill("none"), `inset rank transforms (${orientation})`);
+  }
+  await page.evaluate(() => globalThis.renderOutlinedBoards());
+  await page.waitForFunction(() => document.querySelectorAll(".tempo-board svg g line").length === 2);
+  const outlines = await page.locator(".tempo-board svg g line").evaluateAll(lines => lines.map(line => {
+    const reference = line.getAttribute("filter");
+    const filter = line.closest("svg").querySelector("filter[id='" + reference?.slice(5, -1) + "']");
+    return { reference, radius: filter?.querySelector("feMorphology")?.getAttribute("radius"),
+      color: filter?.querySelector("feFlood")?.getAttribute("flood-color") };
+  }));
+  assert.equal(new Set(outlines.map(outline => outline.reference)).size, 2, "each board has its own arrow filter");
+  assert.ok(outlines.every(outline => outline.radius === ".02" && outline.color === "black"),
+    "each mounted arrow resolves its board-local black outline");
+  assert.equal(await page.locator(".tempo-board svg g circle[filter]").count(), 0, "circles are not outlined");
   await page.goto(url);
 
   const board = page.locator("cg-board");
