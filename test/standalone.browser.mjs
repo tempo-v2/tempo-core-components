@@ -341,6 +341,11 @@ export async function checkPackedConsumer(t) {
   await page.mouse.up({ button: "right" });
   await page.mouse.up();
   assert.deepEqual(await page.evaluate(() => globalThis.chordEvents), [], "cross-board right down cancels without drawing");
+  // An embedding page may prevent the browser default to preserve focus.
+  // That unrelated prevention must not disable normal board annotations.
+  await page.evaluate(() => document.getElementById("root").addEventListener("mousedown", event => {
+    if (event.button === 2) event.preventDefault();
+  }, true));
   await page.mouse.move(1, 1);
   await page.mouse.down();
   await page.mouse.move(...await chordPosition(1, 2));

@@ -71,6 +71,9 @@ function renderArrowSilhouette(line: Element, layer: SVGElement): SVGPathElement
 }
 
 let nextOutlineId = 0;
+// Document capture and the target board see the same MouseEvent. Share only
+// the identity of a consumed press, never another renderer's held state.
+const canceledDragPresses = new WeakSet<Event>();
 
 export function createRenderer(element: HTMLElement, config: Config): BoardRendererApi {
   const outlineId = `tempo-arrow-outline-${++nextOutlineId}`;
@@ -183,7 +186,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
       const input = event as MouchEvent;
       // A right-button chord belongs to cancellation of the held left drag.
       // Never start a drawing on the target board from that chord.
-      if (!input.touches && input.button === 2 && input.defaultPrevented) return;
+      if (!input.touches && input.button === 2 && canceledDragPresses.has(event)) return;
       // Other buttons and touches cannot retire a held input. A second down
       // for its own mouse button proves the earlier release was missed.
       if (activeInput && (state.draggable.current || state.drawable.current)) {
@@ -312,6 +315,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
       // Retire that stale drag but allow the new independent right gesture.
       if ((input.buttons ?? 0) & 1) {
         canceledRightContext = true;
+        canceledDragPresses.add(event);
         event.preventDefault();
       }
       abandonInput();
