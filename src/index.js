@@ -7,3 +7,4 @@ export { Surface } from "./Surface.js";
 export { Dialog } from "./Dialog.js";
 export { StatusNotice } from "./StatusNotice.js";
 export { Toast } from "./Toast.js";
+export { boardArrowColors } from "../board/src/palette.ts";

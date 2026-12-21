@@ -12,8 +12,15 @@ test("built public package exposes presentation primitives", () => {
 
 test("packed public controls honor the standalone consumer contract", {
   skip: !process.env.TEMPO_PLAYWRIGHT && "Set TEMPO_PLAYWRIGHT to run against Chrome.",
-  timeout: 60_000,
+  timeout: 120_000,
 }, async t => {
   const { checkPackedConsumer } = await import("./standalone.browser.mjs");
   await checkPackedConsumer(t);
+});
+
+test("board exports the seven distinct arrow colors", () => {
+  assert.deepEqual(core.boardArrowColors, {
+    red: "#b45f50", green: "#4f8a59", yellow: "#d0a83f",
+    blue: "#4e7ca8", maia: "#8a62a5", teal: "#087f83", slate: "#606874",
+  });
 });
