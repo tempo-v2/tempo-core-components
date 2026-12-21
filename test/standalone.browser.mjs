@@ -296,6 +296,12 @@ export async function checkPackedConsumer(t) {
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
   const url = `http://127.0.0.1:${server.address().port}/`;
+  const safari = await webkit.launch();
+  t.after(() => safari.close());
+  const safariHints = await safari.newPage();
+  safariHints.on("pageerror", error => pageErrors.push(error.message));
+  await safariHints.goto(new URL("motion.html", url).href);
+  await checkArrowPixels(safariHints);
   await checkMotionPreference(browser, url);
   // Inset ranks must align to the squares for both orientations. This checks
   // the computed cascade, including the packaged Chessground stylesheet.
@@ -563,13 +569,7 @@ export async function checkPackedConsumer(t) {
   const chromeHints = await browser.newPage();
   chromeHints.on("pageerror", error => pageErrors.push(error.message));
   await checkButtonHints(chromeHints, url);
-  const safari = await webkit.launch();
-  t.after(() => safari.close());
-  const safariHints = await safari.newPage();
-  safariHints.on("pageerror", error => pageErrors.push(error.message));
   await checkButtonHints(safariHints, url);
-  await safariHints.goto(new URL("motion.html", url).href);
-  await checkArrowPixels(safariHints);
   const phone = await safari.newPage({ ...devices["iPhone 15"], viewport: { width: 375, height: 600 } });
   phone.on("pageerror", error => pageErrors.push(error.message));
   await phone.goto(url);
