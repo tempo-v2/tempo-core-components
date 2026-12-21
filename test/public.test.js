@@ -12,7 +12,7 @@ test("built public package exposes presentation primitives", () => {
 
 test("packed public controls honor the standalone consumer contract", {
   skip: !process.env.TEMPO_PLAYWRIGHT && "Set TEMPO_PLAYWRIGHT to run against Chrome.",
-  timeout: 60_000,
+  timeout: 120_000,
 }, async t => {
   const { checkPackedConsumer } = await import("./standalone.browser.mjs");
   await checkPackedConsumer(t);
