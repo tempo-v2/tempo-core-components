@@ -157,7 +157,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
       const input = event as MouchEvent;
       // A right-button chord belongs to cancellation of the held left drag.
       // Never start a drawing on the target board from that chord.
-      if (!input.touches && input.button === 2 && ((input.buttons ?? 0) & 1)) return;
+      if (!input.touches && input.button === 2 && input.defaultPrevented) return;
       // Other buttons and touches cannot retire a held input. A second down
       // for its own mouse button proves the earlier release was missed.
       if (activeInput && (state.draggable.current || state.drawable.current)) {
@@ -290,7 +290,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     if (input.button === activeMouseButton) abandonInput();
   };
   const onCanceledContextMenu = (event: Event) => {
-    if (!alive || !canceledRightContext) return;
+    if (!alive || !canceledRightContext || (event as MouseEvent).button !== 2) return;
     canceledRightContext = false;
     event.preventDefault();
   };

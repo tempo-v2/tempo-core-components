@@ -208,6 +208,18 @@ export async function checkPackedConsumer(t) {
         fen="4k3/8/8/8/8/8/8/4K3 w - - 0 1"
         shapes={[{ orig: "e2", dest: "e4", brush: "green" }, { orig: "d4", brush: "red" }]} />)}
     </>));
+    globalThis.renderChordBoards = () => {
+      globalThis.chordEvents = [];
+      flushSync(() => root.render(<>
+        <Board ariaLabel="Drag board" maxSize={240} mode="legal" orientation="white" turn="white"
+          positionIdentity="drag" positionRevision={0} fen="4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"
+          destinations={new Map([["e2", ["e4"]]])} onMove={move => chordEvents.push(move)} />
+        <Board ariaLabel="Drawing board" maxSize={240} mode="legal" orientation="white" turn="white"
+          positionIdentity="draw" positionRevision={0} fen="4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"
+          readOnly drawingEnabled drawingWhileLocked lockedDrawingBrush="blue" drawnShapes={[]}
+          onDrawingChange={event => chordEvents.push(event)} />
+      </>));
+    };
     globalThis.unmountMotionBoard = () => root.unmount();
     globalThis.renderMotionBoard(false);
   `);
@@ -261,6 +273,30 @@ export async function checkPackedConsumer(t) {
   assert.ok(outlines.every(outline => outline.radius === ".02" && outline.color === "black"),
     "each mounted arrow resolves its board-local black outline");
   assert.equal(await page.locator(".tempo-board svg g circle[filter]").count(), 0, "circles are not outlined");
+  await page.evaluate(() => globalThis.renderChordBoards());
+  const chordBoards = page.locator("cg-board");
+  const chordPosition = async (index, rank) => {
+    const { x, y, width, height } = await chordBoards.nth(index).boundingBox();
+    return [x + 4.5 * width / 8, y + (8.5 - rank) * height / 8];
+  };
+  await page.mouse.move(...await chordPosition(0, 2));
+  await page.mouse.down();
+  await page.mouse.move(...await chordPosition(0, 4));
+  await page.mouse.move(...await chordPosition(1, 2));
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(...await chordPosition(1, 4));
+  await page.mouse.up({ button: "right" });
+  await page.mouse.up();
+  assert.deepEqual(await page.evaluate(() => globalThis.chordEvents), [], "cross-board right down cancels without drawing");
+  await page.mouse.move(1, 1);
+  await page.mouse.down();
+  await page.mouse.move(...await chordPosition(1, 2));
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(...await chordPosition(1, 4));
+  await page.mouse.up({ button: "right" });
+  await page.mouse.up();
+  await page.waitForFunction(() => globalThis.chordEvents.length === 1);
+  assert.equal(await page.evaluate(() => globalThis.chordEvents[0].shapes[0].dest), "e4");
   await page.goto(url);
 
   const board = page.locator("cg-board");
@@ -373,7 +409,16 @@ export async function checkPackedConsumer(t) {
       const { x, y } = await board.boundingBox();
       await page.mouse.move(x + 10, y - 10);
     }
+    const priorMenus = await page.evaluate(() => globalThis.cancelContextMenus.length);
     await page.mouse.down({ button: "right" });
+    // Some platforms suppress contextmenu at mousedown itself. In that case
+    // verify the explicit listener with a browser-dispatched context event.
+    await page.evaluate(prior => {
+      if (globalThis.cancelContextMenus.length === prior) {
+        document.body.dispatchEvent(new MouseEvent("contextmenu", { button: 2, bubbles: true, cancelable: true }));
+      }
+    }, priorMenus);
+    assert.ok(await page.evaluate(prior => globalThis.cancelContextMenus.length > prior, priorMenus));
     await expectPiece("pawn", "e2");
     await page.mouse.move(...await position("e4"));
     await page.mouse.up({ button: first });

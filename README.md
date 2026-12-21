@@ -33,4 +33,7 @@ other mouse buttons cannot finish an existing mouse gesture. A matched release
 uses its final coordinates against current board bounds and finishes even if
 target event propagation stops. If a mouse release is missed, observing that
 the initiating button is no longer held or a new down for that button cancels
-the abandoned gesture; other held buttons remain independent.
+the abandoned gesture. Right mouse down cancels a held left-button piece drag,
+including outside the originating board. The canceling right press cannot start
+a drawing or open a native context menu; later releases cannot submit the move.
+Other held buttons remain independent.
