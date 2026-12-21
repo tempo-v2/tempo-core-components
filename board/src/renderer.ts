@@ -45,6 +45,31 @@ export type BoardRendererApi = Pick<Api, "set" | "cancelMove" | "redrawAll" | "s
 };
 const isSquare = (value: string): value is Square => /^[a-h][1-8]$/.test(value);
 
+// Chessground supplies oriented endpoints, shortening, width and marker geometry.
+// Paint the shaft and head as one filled silhouette: WebKit drops SVG markers
+// when a filter is applied to their line. Both subpaths have the same winding.
+function renderArrowSilhouette(line: Element, layer: SVGElement): SVGPathElement {
+  const markerId = line.getAttribute("marker-end")!.slice(5, -1);
+  const marker = layer.querySelector(`marker[id="${markerId}"]`)!;
+  const number = (name: string) => Number(line.getAttribute(name));
+  const x1 = number("x1"), y1 = number("y1"), x2 = number("x2"), y2 = number("y2");
+  const width = number("stroke-width"), radius = width / 2;
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  const ux = (x2 - x1) / length, uy = (y2 - y1) / length;
+  const point = (x: number, y: number, along: number, across: number) =>
+    `${x + ux * along - uy * across} ${y + uy * along + ux * across}`;
+  const ref = Number(marker.getAttribute("refX"));
+  // Match the pinned marker's M0,0 V4 L3,2 Z geometry and round linecaps.
+  const shaft = `M ${point(x1, y1, 0, radius)} L ${point(x2, y2, 0, radius)} A ${radius} ${radius} 0 0 0 ${point(x2, y2, 0, -radius)} L ${point(x1, y1, 0, -radius)} A ${radius} ${radius} 0 0 0 ${point(x1, y1, 0, radius)} Z`;
+  const head = `M ${point(x2, y2, -ref * width, 2 * width)} L ${point(x2, y2, (3 - ref) * width, 0)} L ${point(x2, y2, -ref * width, -2 * width)} Z`;
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", shaft + " " + head);
+  path.setAttribute("fill", line.getAttribute("stroke")!);
+  path.setAttribute("opacity", line.getAttribute("opacity")!);
+  line.replaceWith(path);
+  return path;
+}
+
 let nextOutlineId = 0;
 
 export function createRenderer(element: HTMLElement, config: Config): BoardRendererApi {
@@ -124,12 +149,13 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
         const previousSvgHash = state.drawable.prevSvgHash;
         renderSvg(state, elements);
         if (state.drawable.prevSvgHash !== previousSvgHash) for (const [layer, suffix] of [[elements.shapes, "above"], [elements.shapesBelow, "below"]] as const) {
-          // Highlighted arrows contain a separate blurred glow; outline only
-          // the actual line, not the glow or circles.
-          for (const line of layer?.querySelectorAll("g line") ?? []) {
-            if (line.parentElement?.getAttribute("filter") === "url(#cg-filter-blur)") continue;
-            const reference = `url(#${outlineId}-${suffix})`;
-            if (line.getAttribute("filter") !== reference) line.setAttribute("filter", reference);
+          // Convert newly rendered marker lines only. Retained shape groups
+          // keep their completed silhouette until Chessground replaces them.
+          if (!layer) continue;
+          for (const line of layer.querySelectorAll("g line[marker-end]")) {
+            const glow = line.parentElement?.getAttribute("filter") === "url(#cg-filter-blur)";
+            const path = renderArrowSilhouette(line, layer);
+            if (!glow) path.setAttribute("filter", `url(#${outlineId}-${suffix})`);
           }
         }
         // Encoding changes the renderer's string length. Use the literal length
