@@ -308,8 +308,12 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     canceledRightContext = false;
     if (!alive || activeInput !== "mouse" || event === activeMouseStart) return;
     if (activeMouseButton === 0 && state.draggable.current && input.button === 2) {
-      canceledRightContext = true;
-      event.preventDefault();
+      // A right-only button mask also proves a previous left release was lost.
+      // Retire that stale drag but allow the new independent right gesture.
+      if ((input.buttons ?? 0) & 1) {
+        canceledRightContext = true;
+        event.preventDefault();
+      }
       abandonInput();
       return;
     }
