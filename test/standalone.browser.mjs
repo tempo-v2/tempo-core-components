@@ -169,6 +169,62 @@ async function checkMotionPreference(browser, url) {
   }
 }
 
+// Sample painted pixels outside the shaft, inside the expected arrowhead.
+// SVG attributes alone passed with invisible arrowheads in WebKit.
+async function checkArrowPixels(page) {
+  await page.evaluate(() => globalThis.renderOutlinedBoards());
+  const boards = page.locator(".tempo-board");
+  for (const [index, orientation] of ["white", "black"].entries()) {
+    const board = boards.nth(index);
+    const layer = board.locator(".cg-shapes");
+    await layer.locator("g").first().waitFor({ state: "attached" });
+    const painted = await layer.screenshot();
+    await layer.evaluate(svg => svg.style.visibility = "hidden");
+    const bounds = await layer.boundingBox();
+    const background = await page.screenshot({ clip: bounds });
+    await layer.evaluate(svg => svg.style.visibility = "");
+    const differences = await page.evaluate(async ({ painted, background, orientation }) => {
+      async function pixels(base64) {
+        const image = new Image();
+        image.src = "data:image/png;base64," + base64;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width; canvas.height = image.height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(image, 0, 0);
+        return ctx.getImageData(0, 0, canvas.width, canvas.height);
+      }
+      const above = await pixels(painted), below = await pixels(background);
+      function square(key) {
+        const file = key.charCodeAt(0) - 97, rank = Number(key[1]) - 1;
+        return orientation === "white" ? [file + .5, 7.5 - rank] : [7.5 - file, rank + .5];
+      }
+      return [["e2","e4"],["d6","f4"],["b6","b4"],["g1","f3"],["a1","c1"]].map(([orig, dest]) => {
+        const [x1,y1] = square(orig), [x2,y2] = square(dest);
+        const length = Math.hypot(x2-x1,y2-y1), ux = (x2-x1)/length, uy = (y2-y1)/length;
+        const x = Math.floor((x2 - ux*.35 - uy*.20) * above.width/8);
+        const y = Math.floor((y2 - uy*.35 + ux*.20) * above.height/8);
+        const offset = 4*(y*above.width+x);
+        return [orig+dest, Math.max(...[0,1,2].map(channel => Math.abs(above.data[offset+channel]-below.data[offset+channel])))];
+      });
+    }, { painted: painted.toString("base64"), background: background.toString("base64"), orientation });
+    for (const [move, difference] of differences)
+      assert.ok(difference > 15, `${orientation} ${move}: visible arrowhead outside shaft (${difference})`);
+  }
+  const outlines = await page.locator(".tempo-board .cg-shapes g path[filter]").evaluateAll(paths =>
+    paths.map(path => {
+      const reference = path.getAttribute("filter");
+      const filter = path.closest("svg").querySelector("filter[id='" + reference?.slice(5, -1) + "']");
+      return { reference, radius: filter?.querySelector("feMorphology")?.getAttribute("radius"),
+        color: filter?.querySelector("feFlood")?.getAttribute("flood-color") };
+    }));
+  assert.equal(outlines.length, 10);
+  assert.equal(new Set(outlines.map(outline => outline.reference)).size, 2, "each board has its own arrow filter");
+  assert.ok(outlines.every(outline => outline.radius === ".02" && outline.color === "black"),
+    "each mounted arrow resolves its board-local black outline");
+  assert.equal(await page.locator(".tempo-board svg g circle[filter]").count(), 0);
+}
+
 export async function checkPackedConsumer(t) {
   const { chromium, devices, webkit } = await import(process.env.TEMPO_PLAYWRIGHT);
   const temporary = mkdtempSync(join(tmpdir(), "tempo-core-packed-"));
@@ -206,7 +262,9 @@ export async function checkPackedConsumer(t) {
         ariaLabel={orientation + " arrows"} maxSize={240} mode="free" orientation={orientation} turn="white"
         positionIdentity={orientation} positionRevision={0}
         fen="4k3/8/8/8/8/8/8/4K3 w - - 0 1"
-        shapes={[{ orig: "e2", dest: "e4", brush: "green" }, { orig: "d4", brush: "red" }]} />)}
+        shapes={[{ orig: "e2", dest: "e4", brush: "green" }, { orig: "d6", dest: "f4", brush: "green" },
+          { orig: "b6", dest: "b4", brush: "green" }, { orig: "g1", dest: "f3", brush: "green" },
+          { orig: "a1", dest: "c1", brush: "green" }, { orig: "d4", brush: "red" }]} />)}
     </>));
     globalThis.renderChordBoards = () => {
       globalThis.chordEvents = [];
@@ -250,6 +308,12 @@ export async function checkPackedConsumer(t) {
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
   const url = `http://127.0.0.1:${server.address().port}/`;
+  const safari = await webkit.launch();
+  t.after(() => safari.close());
+  const safariHints = await safari.newPage();
+  safariHints.on("pageerror", error => pageErrors.push(error.message));
+  await safariHints.goto(new URL("motion.html", url).href);
+  await checkArrowPixels(safariHints);
   await checkMotionPreference(browser, url);
   // Inset ranks must align to the squares for both orientations. This checks
   // the computed cascade, including the packaged Chessground stylesheet.
@@ -261,18 +325,7 @@ export async function checkPackedConsumer(t) {
     assert.deepEqual(await ranks.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).transform)),
       Array(8).fill("none"), `inset rank transforms (${orientation})`);
   }
-  await page.evaluate(() => globalThis.renderOutlinedBoards());
-  await page.waitForFunction(() => document.querySelectorAll(".tempo-board svg g line").length === 2);
-  const outlines = await page.locator(".tempo-board svg g line").evaluateAll(lines => lines.map(line => {
-    const reference = line.getAttribute("filter");
-    const filter = line.closest("svg").querySelector("filter[id='" + reference?.slice(5, -1) + "']");
-    return { reference, radius: filter?.querySelector("feMorphology")?.getAttribute("radius"),
-      color: filter?.querySelector("feFlood")?.getAttribute("flood-color") };
-  }));
-  assert.equal(new Set(outlines.map(outline => outline.reference)).size, 2, "each board has its own arrow filter");
-  assert.ok(outlines.every(outline => outline.radius === ".02" && outline.color === "black"),
-    "each mounted arrow resolves its board-local black outline");
-  assert.equal(await page.locator(".tempo-board svg g circle[filter]").count(), 0, "circles are not outlined");
+  await checkArrowPixels(page);
   await page.evaluate(() => globalThis.renderChordBoards());
   const chordBoards = page.locator("cg-board");
   const chordPosition = async (index, rank) => {
@@ -297,6 +350,7 @@ export async function checkPackedConsumer(t) {
   await page.mouse.up();
   await page.waitForFunction(() => globalThis.chordEvents.length === 1);
   assert.equal(await page.evaluate(() => globalThis.chordEvents[0].shapes[0].dest), "e4");
+
   await page.goto(url);
 
   const board = page.locator("cg-board");
@@ -583,10 +637,6 @@ export async function checkPackedConsumer(t) {
   const chromeHints = await browser.newPage();
   chromeHints.on("pageerror", error => pageErrors.push(error.message));
   await checkButtonHints(chromeHints, url);
-  const safari = await webkit.launch();
-  t.after(() => safari.close());
-  const safariHints = await safari.newPage();
-  safariHints.on("pageerror", error => pageErrors.push(error.message));
   await checkButtonHints(safariHints, url);
   const phone = await safari.newPage({ ...devices["iPhone 15"], viewport: { width: 375, height: 600 } });
   phone.on("pageerror", error => pageErrors.push(error.message));
