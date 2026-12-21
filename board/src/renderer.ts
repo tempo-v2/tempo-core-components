@@ -58,6 +58,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   let activeInput: "touch" | "mouse" | undefined;
   let activeMouseButton: number | undefined;
   let activeMouseStart: Event | undefined;
+  let canceledRightContext = false;
   const clearActiveInput = () => { activeTouchId = undefined; activeInput = undefined; activeMouseButton = undefined; activeMouseStart = undefined; };
   const abandonInput = () => { clearActiveInput(); drag.cancel(state); draw.cancel(state); };
   const reportRejectedMove = (from: Square, to: Square) => {
@@ -154,6 +155,9 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     const onStart = (event: Event) => {
       if (!alive || state.dom.elements !== elements) return;
       const input = event as MouchEvent;
+      // A right-button chord belongs to cancellation of the held left drag.
+      // Never start a drawing on the target board from that chord.
+      if (!input.touches && input.button === 2 && ((input.buttons ?? 0) & 1)) return;
       // Other buttons and touches cannot retire a held input. A second down
       // for its own mouse button proves the earlier release was missed.
       if (activeInput && (state.draggable.current || state.drawable.current)) {
@@ -270,13 +274,25 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     if (!alive || activeInput !== "touch" || activeTouchId === undefined) return;
     if (Array.from(input.changedTouches ?? []).some(touch => touch.identifier !== activeTouchId)) abandonInput();
   };
-  const onBlur = () => { if (alive) abandonInput(); };
+  const onBlur = () => { canceledRightContext = false; if (alive) abandonInput(); };
   // A renewed down may land outside this board; fence its old gesture without
-  // stopping the new event or interfering with another button's chord.
+  // stopping the new event. Right down cancels a held left-piece gesture.
   const onMouseStart = (event: Event) => {
     const input = event as MouchEvent;
-    if (!alive || activeInput !== "mouse" || input.button !== activeMouseButton || event === activeMouseStart) return;
-    abandonInput();
+    canceledRightContext = false;
+    if (!alive || activeInput !== "mouse" || event === activeMouseStart) return;
+    if (activeMouseButton === 0 && state.draggable.current && input.button === 2) {
+      canceledRightContext = true;
+      event.preventDefault();
+      abandonInput();
+      return;
+    }
+    if (input.button === activeMouseButton) abandonInput();
+  };
+  const onCanceledContextMenu = (event: Event) => {
+    if (!alive || !canceledRightContext) return;
+    canceledRightContext = false;
+    event.preventDefault();
   };
   const onMove = (event: Event) => {
     if (!alive || !matchesInput(event)) return;
@@ -300,6 +316,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   document.addEventListener("touchcancel", onTouchCancel, true);
   document.addEventListener("touchstart", onAdditionalTouchStart, true);
   document.addEventListener("mousedown", onMouseStart, true);
+  document.addEventListener("contextmenu", onCanceledContextMenu, true);
   window.addEventListener("blur", onBlur);
   document.addEventListener("mousemove", onMove, true);
   document.addEventListener("touchmove", onMove, true);
@@ -312,6 +329,8 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     document.removeEventListener("touchcancel", onTouchCancel, true);
     document.removeEventListener("touchstart", onAdditionalTouchStart, true);
     document.removeEventListener("mousedown", onMouseStart, true);
+    document.removeEventListener("contextmenu", onCanceledContextMenu, true);
+    canceledRightContext = false;
     window.removeEventListener("blur", onBlur);
     document.removeEventListener("mousemove", onMove, true);
     document.removeEventListener("touchmove", onMove, true);

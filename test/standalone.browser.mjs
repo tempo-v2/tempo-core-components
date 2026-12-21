@@ -361,6 +361,28 @@ export async function checkPackedConsumer(t) {
   await handle.waitFor();
   await expectSize(272);
 
+  // Use trusted mouse input, including a right down outside the board.
+  await page.evaluate(() => {
+    globalThis.cancelContextMenus = [];
+    document.addEventListener("contextmenu", event => globalThis.cancelContextMenus.push(event.defaultPrevented));
+  });
+  for (const outside of [false, true]) for (const first of ["left", "right"]) {
+    await hold("e2");
+    await page.mouse.move(...await position("e4"));
+    if (outside) {
+      const { x, y } = await board.boundingBox();
+      await page.mouse.move(x + 10, y - 10);
+    }
+    await page.mouse.down({ button: "right" });
+    await expectPiece("pawn", "e2");
+    await page.mouse.move(...await position("e4"));
+    await page.mouse.up({ button: first });
+    await page.mouse.up({ button: first === "left" ? "right" : "left" });
+    await expectPiece("pawn", "e2");
+    assert.deepEqual(await events(), []);
+  }
+  assert.ok((await page.evaluate(() => globalThis.cancelContextMenus)).every(Boolean), "canceling right clicks suppress native menus");
+
   await hold("e2");
   assert.equal(await page.locator("output").getAttribute("data-surface-pointer-arguments"), "0");
   await updateDuringInput("Use equivalent destinations");
