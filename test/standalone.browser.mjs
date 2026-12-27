@@ -283,7 +283,8 @@ export async function checkPackedConsumer(t) {
       flushSync(() => root.render(<>
         <Board ariaLabel="Drag board" maxSize={240} mode="legal" orientation="white" turn="white"
           positionIdentity="drag" positionRevision={0} fen="4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"
-          destinations={new Map([["e2", ["e4"]]])} onMove={move => chordEvents.push(move)} />
+          destinations={new Map([["e2", ["e4"]]])} onMove={move => chordEvents.push(move)}
+          onDrawingChange={event => chordEvents.push(event)} />
         <Board ariaLabel="Drawing board" maxSize={240} mode="legal" orientation={orientation} turn="white"
           positionIdentity="draw" positionRevision={0} fen="4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"
           readOnly drawingEnabled drawingWhileLocked lockedDrawingBrush="blue" drawnShapes={[]}
@@ -363,6 +364,31 @@ export async function checkPackedConsumer(t) {
       }, orientation);
       const arrow = orientation === "white" ? ["e2", "e4"] : ["d7", "d5"];
       assert.deepEqual(changes, [[arrow], [arrow, [arrow[0], null]], [arrow], []]);
+    }
+    // Trusted touch input exercises Chessground selection. Holding a legal
+    // destination must not play it, even if the original piece was tapped.
+    if (engine === browser) {
+      await mobile.evaluate(() => renderChordBoards());
+      const session = await mobile.context().newCDPSession(mobile);
+      const surface = mobile.locator("cg-board").first();
+      const { x, y, width } = await surface.boundingBox();
+      const point = (id, file, rank) => ({ id, x: x + file * width / 8, y: y + rank * width / 8 });
+      const send = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+      const piece = point(1, 4.5, 6.5), dest = point(1, 4.5, 4.5);
+      const pen = point(2, .5, 7.5), end = point(2, .5, 5.5);
+      await send("touchStart", piece);
+      await send("touchEnd");
+      await send("touchStart", dest);
+      await send("touchStart", dest, pen);
+      await send("touchMove", dest, end);
+      await send("touchEnd", end);
+      await send("touchEnd");
+
+      assert.deepEqual(await mobile.evaluate(() => chordEvents.map(e => e.shapes?.map(s => [s.orig, s.dest]))),
+        [[["a1", "a3"]]]);
+      await send("touchStart", dest);
+      await send("touchEnd");
+      await mobile.waitForFunction(() => chordEvents.some(e => e.from === "e2" && e.to === "e4"));
     }
     await mobile.close();
   }

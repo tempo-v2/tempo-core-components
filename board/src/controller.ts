@@ -56,7 +56,7 @@ export class BoardController {
 
   private canDraw(): boolean {
     return this.active && Boolean(this.props) && this.props?.drawingEnabled !== false &&
-      (this.canInteract() || Boolean(this.props?.drawingWhileLocked));
+      (this.canInteract() || this.props?.drawingWhileLocked !== false);
   }
 
   update(next: BoardProps, forceReset = false): void {
@@ -71,7 +71,7 @@ export class BoardController {
     const invalidated = forceReset || !previous || positionChanged || retaining !== wasRetaining ||
       Boolean(previous.locked) !== Boolean(next.locked) || Boolean(previous.readOnly) !== Boolean(next.readOnly) ||
       (previous.drawingEnabled !== false) !== (next.drawingEnabled !== false) ||
-      Boolean(previous.drawingWhileLocked) !== Boolean(next.drawingWhileLocked) ||
+      (previous.drawingWhileLocked !== false) !== (next.drawingWhileLocked !== false) ||
       previous.lockedDrawingBrush !== next.lockedDrawingBrush ||
       !sameDestinations(previous.destinations, next.destinations);
     // Snapshot all mutable input data. Future callback-only updates use the latest committed handlers.

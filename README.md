@@ -28,7 +28,13 @@ move and drawing callbacks; changing a callback alone updates the handler withou
 restarting the held position. A matching touch cancellation abandons any held
 piece or drawing and cannot complete it on a later release. Document movement
 and release events affect only the input session that started on that board.
-A second simultaneous touch or loss of window focus cancels the held input;
+On drawable boards, hold one finger anywhere and tap or drag with another
+to toggle a circle or arrow. The first touch becomes a tap on release or a
+piece drag on movement. Adding another finger during a committed drag cancels
+it. Cross-board touches, third fingers and focus loss cancel the gesture.
+Drawing defaults on even when moves are locked. Set drawingEnabled to false
+to disable marks or drawingWhileLocked to false to suppress them while locked.
+Uncontrolled marks belong to the current position. As with mouse input,
 other mouse buttons cannot finish an existing mouse gesture. A matched release
 uses its final coordinates against current board bounds and finishes even if
 target event propagation stops. If a mouse release is missed, observing that
