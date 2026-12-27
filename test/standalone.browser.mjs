@@ -278,13 +278,13 @@ export async function checkPackedConsumer(t) {
           ({ orig: "abcdefg"[index] + "2", dest: "abcdefg"[index] + "5", brush,
             modifiers: { lineWidth: 20 - index * 2 } }))} />));
     };
-    globalThis.renderChordBoards = () => {
+    globalThis.renderChordBoards = (orientation = "white") => {
       globalThis.chordEvents = [];
       flushSync(() => root.render(<>
         <Board ariaLabel="Drag board" maxSize={240} mode="legal" orientation="white" turn="white"
           positionIdentity="drag" positionRevision={0} fen="4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"
           destinations={new Map([["e2", ["e4"]]])} onMove={move => chordEvents.push(move)} />
-        <Board ariaLabel="Drawing board" maxSize={240} mode="legal" orientation="white" turn="white"
+        <Board ariaLabel="Drawing board" maxSize={240} mode="legal" orientation={orientation} turn="white"
           positionIdentity="draw" positionRevision={0} fen="4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"
           readOnly drawingEnabled drawingWhileLocked lockedDrawingBrush="blue" drawnShapes={[]}
           onDrawingChange={event => chordEvents.push(event)} />
@@ -326,6 +326,46 @@ export async function checkPackedConsumer(t) {
   safariHints.on("pageerror", error => pageErrors.push(error.message));
   await safariHints.goto(new URL("motion.html", url).href);
   await checkArrowPixels(safariHints);
+  for (const engine of [browser, safari]) {
+    const mobile = await engine.newPage({ ...devices["iPhone 15"] });
+    await mobile.goto(new URL("motion.html", url).href);
+    for (const orientation of ["white", "black"]) {
+      const changes = await mobile.evaluate(async orientation => {
+        renderChordBoards(orientation);
+        const [, board] = document.querySelectorAll("cg-board");
+        const { x, y, width } = board.getBoundingClientRect();
+        const point = (identifier, file, rank) => ({
+          identifier, clientX: x + file * width / 8, clientY: y + rank * width / 8,
+        });
+        const hold = point(0, .5, .5), pen = point(1, 4.5, 6.5);
+        const end = point(1, 4.5, 4.5), third = point(2, 1.5, 3.5);
+        function fire(type, changed, ...touches) {
+          const event = new Event("touch" + type, { bubbles: true, cancelable: true });
+          Object.assign(event, { touches, changedTouches: [changed], targetTouches: touches });
+          board.dispatchEvent(event);
+        }
+        const start = () => fire("start", hold, hold);
+        const down = () => fire("start", pen, pen, hold);
+        start(); fire("end", hold);
+        start(); down(); fire("end", hold, pen); fire("end", pen);
+        start(); down(); fire("cancel", pen, hold); fire("end", hold);
+        start(); down(); fire("start", third, hold, pen, third);
+        fire("end", third, hold, pen); fire("end", pen, hold); fire("end", hold);
+        start(); down(); fire("move", end, hold, end);
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        if (!board.closest(".tempo-board").querySelector(".cg-shapes g path[filter]")) throw Error("Missing preview");
+        fire("end", end, hold);
+        down(); fire("end", pen, hold);
+        down(); fire("end", pen, hold);
+        down(); fire("end", end, hold);
+        fire("end", hold);
+        return chordEvents.map(event => event.shapes.map(s => [s.orig, s.dest ?? null]));
+      }, orientation);
+      const arrow = orientation === "white" ? ["e2", "e4"] : ["d7", "d5"];
+      assert.deepEqual(changes, [[arrow], [arrow, [arrow[0], null]], [arrow], []]);
+    }
+    await mobile.close();
+  }
   await checkMotionPreference(browser, url);
   // Inset ranks must align to the squares for both orientations. This checks
   // the computed cascade, including the packaged Chessground stylesheet.

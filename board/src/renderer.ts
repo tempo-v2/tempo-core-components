@@ -82,13 +82,14 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   let alive = true;
   let policy: InputPolicy | undefined;
   let eventGeneration = 0;
+  let modifierId: number | undefined;
   let activeTouchId: number | undefined;
   let activeInput: "touch" | "mouse" | undefined;
   let activeMouseButton: number | undefined;
   let activeMouseStart: Event | undefined;
   let canceledRightContext = false;
   const clearActiveInput = () => { activeTouchId = undefined; activeInput = undefined; activeMouseButton = undefined; activeMouseStart = undefined; };
-  const abandonInput = () => { clearActiveInput(); drag.cancel(state); draw.cancel(state); };
+  const abandonInput = () => { modifierId = undefined; clearActiveInput(); drag.cancel(state); draw.cancel(state); };
   const reportRejectedMove = (from: Square, to: Square) => {
     const current = policy;
     if (alive && current?.canInteract && current.mode === "legal")
@@ -198,7 +199,27 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
       activeMouseButton = undefined;
       activeMouseStart = undefined;
       const brush = lockedDrawingBrush();
-      if (brush && !isRightButton(input)) return;
+      // Only locked annotation boards receive a fixed brush. The first
+      // finger owns no square. Feed just the pen to Chessground's draw path.
+      if (brush && input.touches) {
+        event.preventDefault();
+        if (input.touches.length === 1) {
+          modifierId = input.touches[0].identifier;
+          return;
+        }
+        const pen = input.changedTouches?.[0];
+        if (modifierId === undefined || input.touches.length !== 2 || !pen ||
+            pen.identifier === modifierId || !Array.from(input.touches).some(t => t.identifier === modifierId)) return;
+        state.dom.bounds.clear();
+        const orig = getKeyAtDomPos([pen.clientX, pen.clientY], whitePov(state), state.dom.bounds());
+        if (!orig) return;
+        activeInput = "touch";
+        activeTouchId = pen.identifier;
+        state.drawable.current = { orig, pos: [pen.clientX, pen.clientY], brush, snapToValidMove: false };
+        draw.processDraw(state);
+        return;
+      }
+      if (modifierId !== undefined || (brush && !isRightButton(input))) return;
       if (state.draggable.current) drag.cancel(state);
       else if (state.drawable.current) draw.cancel(state);
       else if (input.shiftKey || isRightButton(input)) {
@@ -254,6 +275,11 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   // Complete the matched gesture here in capture phase. A target listener may
   // stop propagation, so a later document bubble listener cannot own release.
   const onRelease = (event: Event) => {
+    if (alive && modifierId !== undefined && event.type === "touchend" &&
+        !Array.from((event as TouchEvent).touches).some(t => t.identifier === modifierId)) {
+      abandonInput();
+      return;
+    }
     if (!alive || !matchesInput(event)) return;
     // A board can move without a resize or pointer event. Resolve this release
     // against its current geometry, not the last drag-frame bounds.
@@ -293,13 +319,17 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     else if (!state.viewOnly) drag.end(state, input);
   };
   const onTouchCancel = (event: Event) => {
-    if (!alive || !matchesInput(event)) return;
+    if (!alive || (modifierId === undefined && !matchesInput(event))) return;
     abandonInput();
   };
   // Chessground ignores movement with two global touches and would otherwise
   // release at the last single-touch square. Retire that ambiguous gesture.
   const onAdditionalTouchStart = (event: Event) => {
     const input = event as MouchEvent;
+    if (alive && modifierId !== undefined) {
+      if ((input.touches?.length ?? 0) > 2 || !state.dom.elements.board.contains(event.target as Node)) abandonInput();
+      return;
+    }
     if (!alive || activeInput !== "touch" || activeTouchId === undefined) return;
     if (Array.from(input.changedTouches ?? []).some(touch => touch.identifier !== activeTouchId)) abandonInput();
   };
@@ -335,6 +365,11 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
     const mask = activeMouseButton === undefined ? undefined : [1, 4, 2, 8, 16][activeMouseButton];
     if (activeInput === "mouse" && mask !== undefined && typeof input.buttons === "number" && !(input.buttons & mask)) {
       abandonInput();
+      return;
+    }
+    if (modifierId !== undefined && state.drawable.current) {
+      const pen = Array.from(input.changedTouches ?? []).find(t => t.identifier === activeTouchId);
+      if (pen) state.drawable.current.pos = [pen.clientX, pen.clientY];
       return;
     }
     if (state.drawable.current) { if (state.drawable.enabled) draw.move(state, input); }
@@ -409,7 +444,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
         } },
       };
     },
-    cancelDrawing: () => { clearActiveInput(); if (alive) draw.cancel(state); },
+    cancelDrawing: () => { modifierId = undefined; clearActiveInput(); if (alive) draw.cancel(state); },
     setAnimation: animation => {
       if (!alive) return;
       if (!animation.enabled) state.animation.current = undefined;
