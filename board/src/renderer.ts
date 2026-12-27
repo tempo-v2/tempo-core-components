@@ -85,7 +85,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   // A first touch may be a modifier even on a selected legal destination.
   // Defer Chessground selection (which can immediately play a move) until
   // release or a deliberate piece drag. No timer or synthetic mouse events.
-  let pendingTouch: MouchEvent | undefined;
+  let pendingTouch: { origin: Square; press: MouchEvent } | undefined;
   let modifierId: number | undefined;
   let activeTouchId: number | undefined;
   let activeInput: "touch" | "mouse" | undefined;
@@ -225,9 +225,13 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
             // Capture the origin during dispatch. Retargeting and later
             // movement must not change the starting square or drag target.
             const { clientX, clientY } = input.touches[0];
-            pendingTouch = { clientX, clientY, target: input.target, isTrusted: input.isTrusted,
+            state.dom.bounds.clear();
+            const origin = getKeyAtDomPos([clientX, clientY], whitePov(state), state.dom.bounds());
+            if (!origin || !isSquare(origin)) return;
+            const press = { clientX, clientY, target: input.target, isTrusted: input.isTrusted,
               ctrlKey: input.ctrlKey, touches: input.touches, cancelable: input.cancelable,
               preventDefault() {} } as MouchEvent;
+            pendingTouch = { origin, press };
           }
           return;
         }
@@ -294,12 +298,18 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   };
   const resolveSingleTouch = (point: Touch, released: boolean) => {
     if (!pendingTouch) return;
-    const start = eventPosition(pendingTouch);
+    const { origin, press } = pendingTouch;
+    const start = eventPosition(press);
     if (!start) return abandonInput();
     if (!released && Math.hypot(point.clientX - start[0], point.clientY - start[1]) < state.draggable.distance) return;
     state.dom.bounds.clear();
     const orig = getKeyAtDomPos(start, whitePov(state), state.dom.bounds());
-    if (!orig || !isDraggable(state, orig) || (state.selected && canMove(state, state.selected, orig))) {
+    // A layout shift must not turn a deferred tap into a different move.
+    if (orig !== origin) {
+      pendingTouch = undefined;
+      return;
+    }
+    if (!isDraggable(state, orig) || (state.selected && canMove(state, state.selected, orig))) {
       // Sliding off a destination cancels its tap even if no touchmove
       // arrived. A held finger can still modify a subsequent pen touch.
       if (orig !== getKeyAtDomPos([point.clientX, point.clientY], whitePov(state), state.dom.bounds())) {
@@ -308,7 +318,6 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
       }
       if (!released) return;
     }
-    const press = pendingTouch;
     pendingTouch = undefined;
     activeTouchId = modifierId;
     modifierId = undefined;
