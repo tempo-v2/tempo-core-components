@@ -115,6 +115,7 @@ export const Board = forwardRef<BoardHandle, BoardProps>(function Board(props, r
     focus: () => hostRef.current?.focus(),
     readInputSnapshot: () => controllerRef.current?.readInputSnapshot() ?? null,
     clearInput: () => controllerRef.current?.clearInput(),
+    restoreDrawnShapes: () => controllerRef.current?.restoreDrawnShapes(),
     previewPromotion: (square, role) => controllerRef.current?.previewPromotion(square, role),
     clearInputBounds: () => controllerRef.current?.clearInputBounds(),
     selectSquare: square => controllerRef.current?.selectSquare(square),

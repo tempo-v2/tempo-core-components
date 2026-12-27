@@ -140,7 +140,7 @@ export class BoardController {
     }
     if (invalidated || !sameShapes(this.drawnShapes, drawnShapes)) {
       this.drawnShapes = copyShapes(drawnShapes);
-      this.api.setShapes(rendererShapes(drawnShapes) as DrawShape[]);
+      this.restoreDrawnShapes();
       this.diagnostic("annotations");
     }
   }
@@ -167,6 +167,9 @@ export class BoardController {
       positionRevision: this.props.positionRevision });
   }
   geometryChanged(): void { this.diagnostic("redraw"); }
+  restoreDrawnShapes(): void {
+    this.api?.setShapes(rendererShapes(this.drawnShapes) as DrawShape[]);
+  }
   clearInput(): void { if (this.props) this.update(this.props, true); }
   previewPromotion: BoardHandle["previewPromotion"] = (square, role) => {
     this.api?.previewPromotion(square, role);

@@ -108,6 +108,8 @@ export interface BoardHandle {
   readInputSnapshot(): BoardInputSnapshot | null;
   /** Cancel pending input, fence deferred events, and restore the supplied FEN. */
   clearInput(): void;
+  /** Revert a rejected drawing to the supplied shapes without ending a modifier hold. */
+  restoreDrawnShapes(): void;
   /** Preview the chosen promotion on the pawn already moved to this square. */
   previewPromotion(square: Square, role: Exclude<PieceRole, "pawn" | "king">): void;
   /** Refresh hit testing without replacing pieces or interrupting a drag. */
