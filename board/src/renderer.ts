@@ -476,6 +476,9 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
       const generation = ++eventGeneration;
       const current = () => alive && eventGeneration === generation ? policy : undefined;
       return {
+        // Drawable boards prevent touchstart to arbitrate two fingers. Handle
+        // isolated empty squares directly since no compatibility click follows.
+        blockTouchScroll: next.canDraw,
         movable: { events: { after: (from, to) => {
           const p = current();
           if (!p?.canInteract || p.mode === "select" || !isSquare(from) || !isSquare(to)) return;

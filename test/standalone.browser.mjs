@@ -291,6 +291,15 @@ export async function checkPackedConsumer(t) {
           onDrawingChange={event => chordEvents.push(event)} />
       </>));
     };
+    globalThis.renderSelectionBoard = (mode, drawingEnabled) => {
+      globalThis.selections = [];
+      globalThis.marks = [];
+      flushSync(() => root.render(<Board ariaLabel="Selection board" maxSize={240} mode={mode}
+        orientation="white" turn="white" positionIdentity={mode} positionRevision={0}
+        fen="4k3/8/8/8/8/8/8/4K3 w - - 0 1" drawingEnabled={drawingEnabled}
+        onSelect={event => selections.push(event.square)}
+        onDrawingChange={event => marks.push(event.shapes.map(s => s.orig))} />));
+    };
     globalThis.unmountMotionBoard = () => root.unmount();
     globalThis.renderMotionBoard(false);
   `);
@@ -389,6 +398,25 @@ export async function checkPackedConsumer(t) {
       await send("touchStart", dest);
       await send("touchEnd");
       await mobile.waitForFunction(() => chordEvents.some(e => e.from === "e2" && e.to === "e4"));
+      // A square far from every piece normally relies on a compatibility
+      // mouse event. The two-finger handler suppresses that browser fallback.
+      for (const mode of ["select", "free"]) for (const drawingEnabled of [false, undefined]) {
+        await mobile.evaluate(args => renderSelectionBoard(...args), [mode, drawingEnabled]);
+        const box = await surface.boundingBox();
+        const empty = { id: 1, x: box.x + box.width * 1.5 / 8, y: box.y + box.height * 3.5 / 8 };
+        await send("touchStart", empty);
+        await send("touchEnd");
+        await mobile.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assert.deepEqual(await mobile.evaluate(() => selections), ["b5"], mode + " single empty-square tap");
+        if (drawingEnabled === false) continue;
+        const mark = { ...empty, id: 2, x: empty.x + box.width / 2 };
+        await send("touchStart", empty);
+        await send("touchStart", empty, mark);
+        await send("touchEnd", mark);
+        await send("touchEnd");
+        await mobile.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assert.deepEqual(await mobile.evaluate(() => [selections, marks]), [["b5"], [["f5"]]]);
+      }
     }
     await mobile.close();
   }
