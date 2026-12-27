@@ -292,8 +292,23 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
         Array.from(input.changedTouches ?? []).some(touch => touch.identifier === activeTouchId);
     return activeInput === "mouse" && (event.type !== "mouseup" || input.button === activeMouseButton);
   };
-  const beginSingleTouch = () => {
-    const press = pendingTouch!;
+  const resolveSingleTouch = (point: Touch, released: boolean) => {
+    if (!pendingTouch) return;
+    const start = eventPosition(pendingTouch);
+    if (!start) return abandonInput();
+    if (!released && Math.hypot(point.clientX - start[0], point.clientY - start[1]) < state.draggable.distance) return;
+    state.dom.bounds.clear();
+    const orig = getKeyAtDomPos(start, whitePov(state), state.dom.bounds());
+    if (!orig || !isDraggable(state, orig) || (state.selected && canMove(state, state.selected, orig))) {
+      // Sliding off a destination cancels its tap even if no touchmove
+      // arrived. A held finger can still modify a subsequent pen touch.
+      if (orig !== getKeyAtDomPos([point.clientX, point.clientY], whitePov(state), state.dom.bounds())) {
+        pendingTouch = undefined;
+        return;
+      }
+      if (!released) return;
+    }
+    const press = pendingTouch;
     pendingTouch = undefined;
     activeTouchId = modifierId;
     modifierId = undefined;
@@ -303,15 +318,13 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   };
   // Finish in capture phase even when the release target stops propagation.
   const onRelease = (event: Event) => {
-    if (alive && pendingTouch && event.type === "touchend" &&
-        Array.from((event as TouchEvent).changedTouches).some(t => t.identifier === modifierId)) {
-      if ((event as TouchEvent).touches.length) return abandonInput();
-      beginSingleTouch();
-    }
-    if (alive && modifierId !== undefined && event.type === "touchend" &&
-        Array.from((event as TouchEvent).changedTouches).some(t => t.identifier === modifierId)) {
-      abandonInput();
-      return;
+    if (alive && modifierId !== undefined && event.type === "touchend") {
+      const release = event as TouchEvent;
+      const point = Array.from(release.changedTouches).find(t => t.identifier === modifierId);
+      if (point) {
+        if (!release.touches.length) resolveSingleTouch(point, true);
+        if (modifierId !== undefined) return abandonInput();
+      }
     }
     if (!alive || !matchesInput(event)) return;
     // A board can move without a resize or pointer event. Resolve this release
@@ -395,17 +408,7 @@ export function createRenderer(element: HTMLElement, config: Config): BoardRende
   const onMove = (event: Event) => {
     if (alive && pendingTouch && event.type === "touchmove") {
       const point = Array.from((event as TouchEvent).changedTouches).find(t => t.identifier === modifierId);
-      const start = eventPosition(pendingTouch);
-      if (!point || !start || Math.hypot(point.clientX - start[0], point.clientY - start[1]) < state.draggable.distance) return;
-      const orig = getKeyAtDomPos(start, whitePov(state), state.dom.bounds());
-      if (!orig || !isDraggable(state, orig) || (state.selected && canMove(state, state.selected, orig))) {
-        // Sliding off a selected destination cancels the tap, but the
-        // finger can still serve as a modifier until it lifts.
-        if (orig !== getKeyAtDomPos([point.clientX, point.clientY], whitePov(state), state.dom.bounds()))
-          pendingTouch = undefined;
-        return;
-      }
-      beginSingleTouch();
+      if (point) resolveSingleTouch(point, false);
     }
     if (!alive || !matchesInput(event)) return;
     const input = event as MouchEvent;
