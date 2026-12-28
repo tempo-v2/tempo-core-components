@@ -120,15 +120,51 @@
   min-width: 0;
   padding: 0 min(3px, 1.25cqw) min(2px, .8cqw);
 }
-.tempo-board .tempo-pieces-merida piece.pawn.white { background-image: url("../assets/merida/wP.svg"); }
-.tempo-board .tempo-pieces-merida piece.knight.white { background-image: url("../assets/merida/wN.svg"); }
-.tempo-board .tempo-pieces-merida piece.bishop.white { background-image: url("../assets/merida/wB.svg"); }
-.tempo-board .tempo-pieces-merida piece.rook.white { background-image: url("../assets/merida/wR.svg"); }
-.tempo-board .tempo-pieces-merida piece.queen.white { background-image: url("../assets/merida/wQ.svg"); }
-.tempo-board .tempo-pieces-merida piece.king.white { background-image: url("../assets/merida/wK.svg"); }
-.tempo-board .tempo-pieces-merida piece.pawn.black { background-image: url("../assets/merida/bP.svg"); }
-.tempo-board .tempo-pieces-merida piece.knight.black { background-image: url("../assets/merida/bN.svg"); }
-.tempo-board .tempo-pieces-merida piece.bishop.black { background-image: url("../assets/merida/bB.svg"); }
-.tempo-board .tempo-pieces-merida piece.rook.black { background-image: url("../assets/merida/bR.svg"); }
-.tempo-board .tempo-pieces-merida piece.queen.black { background-image: url("../assets/merida/bQ.svg"); }
-.tempo-board .tempo-pieces-merida piece.king.black { background-image: url("../assets/merida/bK.svg"); }
+.tempo-board .tempo-pieces-merida piece.pawn.white, .tempo-chess-icon[data-set="merida"][data-piece="white-pawn"] { background-image: url("../assets/merida/wP.svg"); }
+.tempo-board .tempo-pieces-merida piece.knight.white, .tempo-chess-icon[data-set="merida"][data-piece="white-knight"] { background-image: url("../assets/merida/wN.svg"); }
+.tempo-board .tempo-pieces-merida piece.bishop.white, .tempo-chess-icon[data-set="merida"][data-piece="white-bishop"] { background-image: url("../assets/merida/wB.svg"); }
+.tempo-board .tempo-pieces-merida piece.rook.white, .tempo-chess-icon[data-set="merida"][data-piece="white-rook"] { background-image: url("../assets/merida/wR.svg"); }
+.tempo-board .tempo-pieces-merida piece.queen.white, .tempo-chess-icon[data-set="merida"][data-piece="white-queen"] { background-image: url("../assets/merida/wQ.svg"); }
+.tempo-board .tempo-pieces-merida piece.king.white, .tempo-chess-icon[data-set="merida"][data-piece="white-king"] { background-image: url("../assets/merida/wK.svg"); }
+.tempo-board .tempo-pieces-merida piece.pawn.black, .tempo-chess-icon[data-set="merida"][data-piece="black-pawn"] { background-image: url("../assets/merida/bP.svg"); }
+.tempo-board .tempo-pieces-merida piece.knight.black, .tempo-chess-icon[data-set="merida"][data-piece="black-knight"] { background-image: url("../assets/merida/bN.svg"); }
+.tempo-board .tempo-pieces-merida piece.bishop.black, .tempo-chess-icon[data-set="merida"][data-piece="black-bishop"] { background-image: url("../assets/merida/bB.svg"); }
+.tempo-board .tempo-pieces-merida piece.rook.black, .tempo-chess-icon[data-set="merida"][data-piece="black-rook"] { background-image: url("../assets/merida/bR.svg"); }
+.tempo-board .tempo-pieces-merida piece.queen.black, .tempo-chess-icon[data-set="merida"][data-piece="black-queen"] { background-image: url("../assets/merida/bQ.svg"); }
+.tempo-board .tempo-pieces-merida piece.king.black, .tempo-chess-icon[data-set="merida"][data-piece="black-king"] { background-image: url("../assets/merida/bK.svg"); }
+.tempo-board .tempo-pieces-geometric piece.pawn.white, .tempo-chess-icon[data-set="geometric"][data-piece="white-pawn"] { background-image: url("../assets/geometric/wP.svg"); }
+.tempo-board .tempo-pieces-geometric piece.knight.white, .tempo-chess-icon[data-set="geometric"][data-piece="white-knight"] { background-image: url("../assets/geometric/wN.svg"); }
+.tempo-board .tempo-pieces-geometric piece.bishop.white, .tempo-chess-icon[data-set="geometric"][data-piece="white-bishop"] { background-image: url("../assets/geometric/wB.svg"); }
+.tempo-board .tempo-pieces-geometric piece.rook.white, .tempo-chess-icon[data-set="geometric"][data-piece="white-rook"] { background-image: url("../assets/geometric/wR.svg"); }
+.tempo-board .tempo-pieces-geometric piece.queen.white, .tempo-chess-icon[data-set="geometric"][data-piece="white-queen"] { background-image: url("../assets/geometric/wQ.svg"); }
+.tempo-board .tempo-pieces-geometric piece.king.white, .tempo-chess-icon[data-set="geometric"][data-piece="white-king"] { background-image: url("../assets/geometric/wK.svg"); }
+.tempo-board .tempo-pieces-geometric piece.pawn.black, .tempo-chess-icon[data-set="geometric"][data-piece="black-pawn"] { background-image: url("../assets/geometric/bP.svg"); }
+.tempo-board .tempo-pieces-geometric piece.knight.black, .tempo-chess-icon[data-set="geometric"][data-piece="black-knight"] { background-image: url("../assets/geometric/bN.svg"); }
+.tempo-board .tempo-pieces-geometric piece.bishop.black, .tempo-chess-icon[data-set="geometric"][data-piece="black-bishop"] { background-image: url("../assets/geometric/bB.svg"); }
+.tempo-board .tempo-pieces-geometric piece.rook.black, .tempo-chess-icon[data-set="geometric"][data-piece="black-rook"] { background-image: url("../assets/geometric/bR.svg"); }
+.tempo-board .tempo-pieces-geometric piece.queen.black, .tempo-chess-icon[data-set="geometric"][data-piece="black-queen"] { background-image: url("../assets/geometric/bQ.svg"); }
+.tempo-board .tempo-pieces-geometric piece.king.black, .tempo-chess-icon[data-set="geometric"][data-piece="black-king"] { background-image: url("../assets/geometric/bK.svg"); }
+.tempo-board .tempo-pieces-staunton piece.pawn.white, .tempo-chess-icon[data-set="staunton"][data-piece="white-pawn"] { background-image: url("../assets/staunton/wP.svg"); }
+.tempo-board .tempo-pieces-staunton piece.knight.white, .tempo-chess-icon[data-set="staunton"][data-piece="white-knight"] { background-image: url("../assets/staunton/wN.svg"); }
+.tempo-board .tempo-pieces-staunton piece.bishop.white, .tempo-chess-icon[data-set="staunton"][data-piece="white-bishop"] { background-image: url("../assets/staunton/wB.svg"); }
+.tempo-board .tempo-pieces-staunton piece.rook.white, .tempo-chess-icon[data-set="staunton"][data-piece="white-rook"] { background-image: url("../assets/staunton/wR.svg"); }
+.tempo-board .tempo-pieces-staunton piece.queen.white, .tempo-chess-icon[data-set="staunton"][data-piece="white-queen"] { background-image: url("../assets/staunton/wQ.svg"); }
+.tempo-board .tempo-pieces-staunton piece.king.white, .tempo-chess-icon[data-set="staunton"][data-piece="white-king"] { background-image: url("../assets/staunton/wK.svg"); }
+.tempo-board .tempo-pieces-staunton piece.pawn.black, .tempo-chess-icon[data-set="staunton"][data-piece="black-pawn"] { background-image: url("../assets/staunton/bP.svg"); }
+.tempo-board .tempo-pieces-staunton piece.knight.black, .tempo-chess-icon[data-set="staunton"][data-piece="black-knight"] { background-image: url("../assets/staunton/bN.svg"); }
+.tempo-board .tempo-pieces-staunton piece.bishop.black, .tempo-chess-icon[data-set="staunton"][data-piece="black-bishop"] { background-image: url("../assets/staunton/bB.svg"); }
+.tempo-board .tempo-pieces-staunton piece.rook.black, .tempo-chess-icon[data-set="staunton"][data-piece="black-rook"] { background-image: url("../assets/staunton/bR.svg"); }
+.tempo-board .tempo-pieces-staunton piece.queen.black, .tempo-chess-icon[data-set="staunton"][data-piece="black-queen"] { background-image: url("../assets/staunton/bQ.svg"); }
+.tempo-board .tempo-pieces-staunton piece.king.black, .tempo-chess-icon[data-set="staunton"][data-piece="black-king"] { background-image: url("../assets/staunton/bK.svg"); }
+.tempo-board .tempo-pieces-minimal piece.pawn.white, .tempo-chess-icon[data-set="minimal"][data-piece="white-pawn"] { background-image: url("../assets/minimal/wP.svg"); }
+.tempo-board .tempo-pieces-minimal piece.knight.white, .tempo-chess-icon[data-set="minimal"][data-piece="white-knight"] { background-image: url("../assets/minimal/wN.svg"); }
+.tempo-board .tempo-pieces-minimal piece.bishop.white, .tempo-chess-icon[data-set="minimal"][data-piece="white-bishop"] { background-image: url("../assets/minimal/wB.svg"); }
+.tempo-board .tempo-pieces-minimal piece.rook.white, .tempo-chess-icon[data-set="minimal"][data-piece="white-rook"] { background-image: url("../assets/minimal/wR.svg"); }
+.tempo-board .tempo-pieces-minimal piece.queen.white, .tempo-chess-icon[data-set="minimal"][data-piece="white-queen"] { background-image: url("../assets/minimal/wQ.svg"); }
+.tempo-board .tempo-pieces-minimal piece.king.white, .tempo-chess-icon[data-set="minimal"][data-piece="white-king"] { background-image: url("../assets/minimal/wK.svg"); }
+.tempo-board .tempo-pieces-minimal piece.pawn.black, .tempo-chess-icon[data-set="minimal"][data-piece="black-pawn"] { background-image: url("../assets/minimal/bP.svg"); }
+.tempo-board .tempo-pieces-minimal piece.knight.black, .tempo-chess-icon[data-set="minimal"][data-piece="black-knight"] { background-image: url("../assets/minimal/bN.svg"); }
+.tempo-board .tempo-pieces-minimal piece.bishop.black, .tempo-chess-icon[data-set="minimal"][data-piece="black-bishop"] { background-image: url("../assets/minimal/bB.svg"); }
+.tempo-board .tempo-pieces-minimal piece.rook.black, .tempo-chess-icon[data-set="minimal"][data-piece="black-rook"] { background-image: url("../assets/minimal/bR.svg"); }
+.tempo-board .tempo-pieces-minimal piece.queen.black, .tempo-chess-icon[data-set="minimal"][data-piece="black-queen"] { background-image: url("../assets/minimal/bQ.svg"); }
+.tempo-board .tempo-pieces-minimal piece.king.black, .tempo-chess-icon[data-set="minimal"][data-piece="black-king"] { background-image: url("../assets/minimal/bK.svg"); }
