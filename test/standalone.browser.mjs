@@ -339,6 +339,16 @@ export async function checkPackedConsumer(t) {
   for (const engine of [browser, safari]) {
     const mobile = await engine.newPage({ ...devices["iPhone 15"] });
     await mobile.goto(new URL("motion.html", url).href);
+    await mobile.evaluate(() => renderChordBoards("white"));
+    const surface = mobile.locator("cg-board").first();
+    await surface.evaluate(board => {
+      const root = board.closest(".tempo-board");
+      root.style.setProperty("--tempo-board-texture", "linear-gradient(black, white)");
+    });
+    const background = await surface.evaluate(board => getComputedStyle(board).backgroundImage);
+    assert.match(background, /^linear-gradient.*conic-gradient/, "texture above squares");
+    assert.match(await mobile.locator("cg-board").nth(1).evaluate(board =>
+      getComputedStyle(board).backgroundImage), /^none, conic-gradient/, "adjacent board stays plain");
     for (const orientation of ["white", "black"]) {
       const changes = await mobile.evaluate(async orientation => {
         renderChordBoards(orientation);

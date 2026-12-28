@@ -16,6 +16,8 @@ The build copies the pinned Chessground dependency's corresponding source and li
 
 Board consumers can set the CSS custom properties `--tempo-board-light` and
 `--tempo-board-dark` on the Board root to customize the brown board colors.
+Set `--tempo-board-texture` to a CSS image on the same root to blend a
+grayscale finish across the board under pieces and overlays. It defaults to none.
 Arrow outlines and coordinate rendering are owned by the Board. Use
 `coordinates="inset"` for edge labels inside the board.
 
@@ -44,8 +46,9 @@ including outside the originating board. The canceling right press cannot start
 a drawing or open a native context menu; later releases cannot submit the move.
 Other held buttons remain independent.
 
-Board accepts pieceSet values cburnett (default), merida, geometric, staunton
-and minimal. The last three are original Tempo SVGs. For matching promotion
+Board accepts pieceSet values cburnett (default), merida, geometric, staunton,
+minimal, arcade, deco, bubble, imperial and blade. All sets after merida are
+original Tempo SVGs. For matching promotion
 icons, give a sized span class tempo-chess-icon, data-set equal to the piece
 set and data-piece equal to the color and role (for example white-queen).
 Use background-size: contain and background-repeat: no-repeat.
