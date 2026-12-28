@@ -43,3 +43,9 @@ the abandoned gesture. Right mouse down cancels a held left-button piece drag,
 including outside the originating board. The canceling right press cannot start
 a drawing or open a native context menu; later releases cannot submit the move.
 Other held buttons remain independent.
+
+Board accepts pieceSet values cburnett (default), merida, geometric, staunton
+and minimal. The last three are original Tempo SVGs. For matching promotion
+icons, give a sized span class tempo-chess-icon, data-set equal to the piece
+set and data-piece equal to the color and role (for example white-queen).
+Use background-size: contain and background-repeat: no-repeat.

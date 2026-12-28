@@ -4,7 +4,7 @@ export type BoardColor = "white" | "black";
 export type Square = `${"a" | "b" | "c" | "d" | "e" | "f" | "g" | "h"}${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`;
 export type BoardMode = "legal" | "free" | "select";
 export type BoardTheme = "brown" | "blue" | "green";
-export type PieceSet = "cburnett" | "merida";
+export type PieceSet = "cburnett" | "merida" | "geometric" | "staunton" | "minimal";
 export type PieceRole = "pawn" | "knight" | "bishop" | "rook" | "queen" | "king";
 
 export interface PositionIdentity {

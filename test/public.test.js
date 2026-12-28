@@ -24,3 +24,17 @@ test("board exports the seven distinct arrow colors", () => {
     blue: "#4e7ca8", maia: "#8a62a5", teal: "#087f83", slate: "#606874",
   });
 });
+
+test("every board set includes all matching public piece icons", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = (await Promise.all(["board", "chessground.cburnett"].map(name =>
+    readFile("board/styles/" + name + ".css", "utf8")))).join("\n");
+  for (const set of ["cburnett", "merida", "geometric", "staunton", "minimal"]) {
+    for (const color of ["white", "black"]) {
+      for (const role of ["pawn", "knight", "bishop", "rook", "queen", "king"]) {
+        assert.ok(css.includes('piece.' + role + '.' + color +
+          ', .tempo-chess-icon[data-set="' + set + '"][data-piece="' + color + '-' + role + '"]'));
+      }
+    }
+  }
+});
