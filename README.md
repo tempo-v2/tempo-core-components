@@ -16,6 +16,8 @@ The build copies the pinned Chessground dependency's corresponding source and li
 
 Board consumers can set the CSS custom properties `--tempo-board-light` and
 `--tempo-board-dark` on the Board root to customize the brown board colors.
+Set `--tempo-board-texture` to a CSS image on the same root to blend a
+grayscale finish across the board under pieces and overlays. It defaults to none.
 Arrow outlines and coordinate rendering are owned by the Board. Use
 `coordinates="inset"` for edge labels inside the board.
 

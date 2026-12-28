@@ -52,8 +52,9 @@
 .tempo-board .tempo-theme-green { --tempo-light: #e5e3ce; --tempo-dark: #6e8268; }
 .tempo-board cg-board {
   background-color: var(--tempo-light);
-  background-image: conic-gradient(from 0deg, var(--tempo-dark) 25%, var(--tempo-light) 0 50%, var(--tempo-dark) 0 75%, var(--tempo-light) 0);
-  background-size: 25% 25%;
+  background-image: var(--tempo-board-texture, none), conic-gradient(from 0deg, var(--tempo-dark) 25%, var(--tempo-light) 0 50%, var(--tempo-dark) 0 75%, var(--tempo-light) 0);
+  background-size: 100% 100%, 25% 25%;
+  background-blend-mode: soft-light, normal;
   touch-action: none;
 }
 .tempo-board square.last-move { background: rgba(155, 199, 0, 0.4); }
